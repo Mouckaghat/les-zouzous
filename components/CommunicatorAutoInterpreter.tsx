@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { AuroraHeading, AuroraPair, AuroraOrb, AuroraCaption, AuroraFoot } from "./Aurora";
 import { readPreferences, savePreferences } from "./zouzousPreferences";
 import { VOICE_LANGUAGES, languageCodes, languageName as name, normalizeVoiceLanguage as normalize, otherLanguage, type VoiceLanguage as Language } from "../lib/voiceLanguages";
 import { playBrowserVoice } from "./browserVoice";
@@ -225,36 +226,34 @@ export default function CommunicatorAutoInterpreter({code,setCode}:{code:string;
   }
   const status = phase === "connecting" ? "Connecting securely…" : phase === "speaking" ? "Playing translation · microphone paused" : phase === "listening" ? "Listening · microphone on" : phase === "finishing" ? "Finishing the last translation…" : "Microphone is off";
   const clock = `${Math.floor(elapsed/60)}:${String(elapsed%60).padStart(2,"0")}`;
-  return <section className="card spacious-card" aria-label="Auto Interpreter">
-    <div className="section-badge">DEEPL VOICE · FAMILY PILOT</div>
-    <div className="section-title large-title">Auto Interpreter</div>
-    <p className="section-note">Choose two spoken languages. Automatic mode detects which is being spoken and translates the completed phrase into the other language. Direct DeepL voice mode uses one fixed direction. Take turns and pause while translated audio plays; overlapping speech is not supported.</p>
-    {configured === false && <div className="result" role="status">Voice is locked until the owner configures the server key and a private access code of at least 12 characters.</div>}
-    <div className="grid-2 form-top-gap">
-      <div><label htmlFor="auto-interpreter-mode">Interpretation mode</label><select id="auto-interpreter-mode" disabled={active} value={mode} onChange={e=>{setMode(e.target.value as Mode);setConsent(false);setMatchVoice(false);}}><option value="auto">Automatic · two-way interpreter</option><option value="direct">Direct DeepL voice · one direction</option></select></div>
-      <div><label htmlFor="voice-access">Private access code</label><input id="voice-access" type="password" maxLength={256} autoComplete="off" value={code} disabled={active} onChange={e=>setCode(e.target.value)} /></div>
-    </div>
-    <div className="grid-2 form-top-gap">
-      <div><label htmlFor="auto-src">{mode==="auto"?"Language A":"Spoken language"}</label><select id="auto-src" value={source} disabled={active} onChange={e=>{const v=e.target.value as Language;setSource(v);if(v===target)setTarget(source);setConsent(false);setMatchVoice(false);}}>{languageCodes.map(l=><option key={l} value={l}>{VOICE_LANGUAGES[l].flag} {name(l)}</option>)}</select></div>
-      <div><label htmlFor="auto-dst">{mode==="auto"?"Language B":"Translate into"}</label><select id="auto-dst" value={target} disabled={active} onChange={e=>{const v=e.target.value as Language;setTarget(v);if(v===source)setSource(target);setConsent(false);setMatchVoice(false);}}>{languageCodes.map(l=><option key={l} value={l}>{VOICE_LANGUAGES[l].flag} {name(l)}</option>)}</select></div>
-    </div>
-    {mode === "auto" && <label className="form-top-gap" style={{display:"flex",alignItems:"center",gap:8}}><input type="checkbox" checked={readAloud} disabled={active} onChange={e=>setReadAloud(e.target.checked)} style={{width:"auto"}}/> Read translations aloud using preferred browser voices</label>}
-    {mode !== "auto" && <label className="form-top-gap" style={{display:"flex",alignItems:"flex-start",gap:8}}><input type="checkbox" checked={matchVoice} disabled={active} onChange={e=>{setMatchVoice(e.target.checked);setConsent(false);}} style={{width:"auto",marginTop:3}}/> Match the speaker’s voice (requires their agreement to voice likeness). {VOICE_LANGUAGES[source].aure && VOICE_LANGUAGES[target].aure ? "Aure may be available for this pair." : "Standard DeepL voice; this pair is not Aure v2 eligible."}</label>}
-    <label className="form-top-gap" style={{display:"flex",alignItems:"flex-start",gap:8}}><input type="checkbox" checked={consent} disabled={active} onChange={e=>setConsent(e.target.checked)} style={{width:"auto",marginTop:3}}/> Everyone agrees to microphone audio being streamed to DeepL{mode !== "auto" && matchVoice ? " and translated speech resembling their voice" : ""}. Captions remain temporary on this device.</label>
-    <div className="actions actions-large form-top-gap">
-      <button className="primary-btn" disabled={!active && (!configured || !code || !consent || !pairReady || source===target)} onClick={()=>active ? running.current?.finish() : start()}>{active ? "■ Stop listening" : "🎙 Start interpreter"}</button>
-      <button className="secondary-btn" disabled={active} onClick={()=>{setSource(target);setTarget(source);setConsent(false);setMatchVoice(false);}}>⇄ Swap languages</button>
+  return <section className="aurora-panel aurora-interpreter" aria-label="Auto Interpreter">
+    <AuroraHeading title="Interpreter" subtitle="Speak naturally, in either language." status={active ? `${status} · ${clock} / 15:00` : status} active={active} />
+    <AuroraPair disabled={active} swapLabel="Swap languages" swap={()=>{setSource(target);setTarget(source);setConsent(false);setMatchVoice(false);}}>
+      <select aria-label={mode==="auto"?"Language A":"Spoken language"} id="auto-src" value={source} disabled={active} onChange={e=>{const v=e.target.value as Language;setSource(v);if(v===target)setTarget(source);setConsent(false);setMatchVoice(false);}}>{languageCodes.map(l=><option key={l} value={l}>{VOICE_LANGUAGES[l].flag} {name(l)}</option>)}</select>
+      <select aria-label={mode==="auto"?"Language B":"Translate into"} id="auto-dst" value={target} disabled={active} onChange={e=>{const v=e.target.value as Language;setTarget(v);if(v===source)setSource(target);setConsent(false);setMatchVoice(false);}}>{languageCodes.map(l=><option key={l} value={l}>{VOICE_LANGUAGES[l].flag} {name(l)}</option>)}</select>
+    </AuroraPair>
+    <AuroraOrb phase={phase} />
+    <AuroraCaption target={translatedLanguage ? name(translatedLanguage)+" translation" : mode==="auto" ? "Translation" : name(target)+" translation"} source={detected ? name(detected)+" original" : mode==="auto" ? "Original speech" : name(source)+" original"} translation={translation} original={sourceText} />
+    <div className="aurora-actions">
+      <button className="primary-btn" disabled={!active && (!configured || !code || !consent || !pairReady || source===target)} onClick={()=>active ? running.current?.finish() : start()}>{active ? "■ Stop listening" : "🎧 Start interpreter"}</button>
       {active && <button className="secondary-btn" onClick={()=>{running.current?.close();setPhase("idle");}}>Cancel immediately</button>}
       <button className="secondary-btn" disabled={active} onClick={()=>{replayAbort.current?.abort();setHistory([]);setSourceText("");setTranslation("");setError("");setNotice("");setDetected(undefined);setTranslatedLanguage(undefined);setModel("");}}>Clear</button>
     </div>
-    <p aria-live="polite"><b>{status}</b>{active ? ` · ${clock} / 15:00` : ""}</p>
-    {model && <p className="section-note">DeepL model: {model}</p>}
-    {error && <div role="alert" className="result">{error}</div>}
-    {notice && <p className="section-note" role="status">{notice}</p>}
-    <div className="grid-2 form-top-gap">
-      <div><b>Original{detected ? ` · ${name(detected)}` : ""}</b><p style={{overflowWrap:"anywhere"}}>{sourceText || "Speech appears here…"}</p></div>
-      <div><b>Translation{translatedLanguage ? ` · ${name(translatedLanguage)}` : ""}</b><p style={{overflowWrap:"anywhere"}}>{translation || "Translation appears here…"}</p></div>
+    {!active && configured && (!code || !consent) && <p className="aurora-audio-status">Enter your private access code and confirm microphone consent below to start.</p>}
+    {configured === false && <div className="aurora-error" role="status">Voice is locked until the owner configures the server key and a private access code of at least 12 characters.</div>}
+    {error && <div role="alert" className="aurora-error">{error}</div>}
+    {notice && <p className="aurora-audio-status" role="status">{notice}</p>}
+    <AuroraFoot voice={mode==="auto"&&!readAloud?"Captions only":"🎧 Voice + captions"} note={model ? "DeepL · "+model : "DeepL Voice · temporary captions"} />
+    <div className="aurora-interpreter-settings">
+      <div className="grid-2">
+        <div><label htmlFor="auto-interpreter-mode">Interpretation mode</label><select id="auto-interpreter-mode" disabled={active} value={mode} onChange={e=>{setMode(e.target.value as Mode);setConsent(false);setMatchVoice(false);}}><option value="auto">Automatic · two-way interpreter</option><option value="direct">Direct DeepL voice · one direction</option></select></div>
+        <div><label htmlFor="voice-access">Private access code</label><input id="voice-access" type="password" maxLength={256} autoComplete="off" value={code} disabled={active} onChange={e=>setCode(e.target.value)} /></div>
+      </div>
+      {mode === "auto" && <label className="aurora-check"><input type="checkbox" checked={readAloud} disabled={active} onChange={e=>setReadAloud(e.target.checked)}/> Read translations aloud using preferred browser voices</label>}
+      {mode !== "auto" && <label className="aurora-check"><input type="checkbox" checked={matchVoice} disabled={active} onChange={e=>{setMatchVoice(e.target.checked);setConsent(false);}}/> Match the speaker’s voice (requires their agreement to voice likeness). {VOICE_LANGUAGES[source].aure && VOICE_LANGUAGES[target].aure ? "Aure may be available for this pair." : "Standard DeepL voice; this pair is not Aure v2 eligible."}</label>}
+      <label className="aurora-check"><input type="checkbox" checked={consent} disabled={active} onChange={e=>setConsent(e.target.checked)}/> Everyone agrees to microphone audio being streamed to DeepL{mode !== "auto" && matchVoice ? " and translated speech resembling their voice" : ""}. Captions remain temporary on this device.</label>
+      <p className="aurora-privacy">Automatic mode detects the spoken language; direct mode uses one fixed direction. Take turns and pause while translated audio plays. Overlapping speech is not supported.</p>
     </div>
-    {history.length > 0 && <div className="form-top-gap"><b>Session history · last 40 phrases</b>{[...history].reverse().map(e=><div className="result" key={e.id} style={{marginBottom:8}}><small>{name(e.source)} → {name(e.target)}</small><p>{e.original}</p><p><strong>{e.translated}</strong></p><button className="secondary-btn" disabled={active} onClick={()=>{replayAbort.current?.abort(); const ctrl = new AbortController(); replayAbort.current = ctrl; void playBrowserVoice(e.translated,e.target,ctrl.signal).catch(x=>{if(!ctrl.signal.aborted)setError(x.message);});}}>🔊 Replay</button></div>)}</div>}
+    {history.length > 0 && <div className="aurora-history"><h3>Session history <span>· last 40 phrases</span></h3><div className="aurora-history-list">{[...history].reverse().map(e=><div className="aurora-history-entry" key={e.id}><small>{name(e.source)} → {name(e.target)}</small><p>{e.original}</p><p><strong>{e.translated}</strong></p><button className="secondary-btn" disabled={active} onClick={()=>{replayAbort.current?.abort(); const ctrl = new AbortController(); replayAbort.current = ctrl; void playBrowserVoice(e.translated,e.target,ctrl.signal).catch(x=>{if(!ctrl.signal.aborted)setError(x.message);});}}>🔊 Replay</button></div>)}</div></div>}
   </section>;
 }

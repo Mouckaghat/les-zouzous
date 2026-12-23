@@ -3,6 +3,7 @@
 import Image from "next/image";
 import CommunicatorLiveListening from "../components/CommunicatorLiveListening";
 import CommunicatorAutoInterpreter from "../components/CommunicatorAutoInterpreter";
+import { AuroraHeading, AuroraPair, AuroraOrb, AuroraCaption, AuroraFoot, auroraFlags } from "../components/Aurora";
 import VoiceUsageDashboard from "../components/VoiceUsageDashboard";
 import ZouzousAcademy from "../components/ZouzousAcademy";
 import { chooseSpeechVoice, readPreferences, savePreferences } from "../components/zouzousPreferences";
@@ -1067,7 +1068,7 @@ export default function Page() {
   }
 
   return (
-    <main className="page">
+    <main className={uiLang && mode === "communicator" ? "page page-aurora" : "page"}>
       {!uiLang && (
         <section className="brand-gate">
           <button
@@ -1108,7 +1109,19 @@ export default function Page() {
 
       {uiLang && (
         <>
-          <section className="hero hero-centered">
+          {mode === "communicator" ? <header className="aurora-brand">
+            <button type="button" className="aurora-brand-button" aria-label="Open language selector" onClick={() => setShowLanguagePicker(prev => !prev)}>
+              <span className="aurora-brand-logo"><Image src="/blue_lobster.png" alt="" width={38} height={38} /></span>
+              <span><strong>Les Zouzous</strong><small>Jura Technology</small></span>
+            </button>
+            <div className="aurora-brand-actions">
+              <button type="button" className="aurora-text-button" onClick={() => setShowLanguagePicker(prev => !prev)}>{uiLang.toUpperCase()} ▾</button>
+              <button type="button" className="aurora-text-button" onClick={shareLesZouzous}>↗ {uiLang === "fr" ? "Partager" : uiLang === "de" ? "Teilen" : "Share"}</button>
+            </div>
+            {showLanguagePicker && <div className="aurora-brand-languages"><button className="secondary-btn" onClick={() => chooseLanguage("en")}>🇬🇧 English</button><button className="secondary-btn" onClick={() => chooseLanguage("fr")}>🇫🇷 Français</button><button className="secondary-btn" onClick={() => chooseLanguage("de")}>🇩🇪 Deutsch</button></div>}
+            {shareStatus === "copied" && <p role="status" className="aurora-share-status">{uiLang === "fr" ? "Lien copié." : uiLang === "de" ? "Link kopiert." : "Link copied."}</p>}
+            {shareStatus === "manual" && <p role="status" className="aurora-share-status"><a href="https://les-zouzous.vercel.app/">https://les-zouzous.vercel.app/</a></p>}
+          </header> : <section className="hero hero-centered">
             <button
               type="button"
               className="hero-logo-button"
@@ -1149,32 +1162,32 @@ export default function Page() {
                 </button>
               </div>
             )}
-          </section>
+          </section>}
 
-          <section className="card jura-card">
-            <div className="section-title jura-heading">{t.juraTitle}</div>
+          <section className={mode === "communicator" ? "aurora-main-nav" : "card jura-card"} aria-label="Main navigation">
+            {mode !== "communicator" && <div className="section-title jura-heading">{t.juraTitle}</div>}
 
             <div className="mode-row mode-row-large">
               <button
                 className={`mode-button ${mode === "translator" ? "active" : ""}`}
                 onClick={() => { if (mode !== "translator") { stopAllVoiceInput(); setMode("translator"); } }}
               >
-                {t.translator}
+                {mode === "communicator" ? t.translator.split(" ").slice(1).join(" ") : t.translator}
               </button>
               <button
                 className={`mode-button ${mode === "communicator" ? "active" : ""}`}
                 onClick={() => { if (mode !== "communicator") { stopAllVoiceInput(); setMode("communicator"); } }}
               >
-                {t.communicator}
+                {mode === "communicator" ? t.communicator.split(" ").slice(1).join(" ") : t.communicator}
               </button>
+              <button className={`mode-button ${mode === "academy" ? "active" : ""}`} onClick={() => { if (mode !== "academy") { stopAllVoiceInput(); setMode("academy"); } }}>{mode !== "communicator" && "🎓 "}{uiLang==="fr"?"Académie":uiLang==="de"?"Akademie":"Academy"}</button>
               <button
                 className={`mode-button ${mode === "lili_visual" ? "active" : ""}`}
                 onClick={() => { if (mode !== "lili_visual") { stopAllVoiceInput(); setMode("lili_visual"); } }}
               >
-                {t.liliVisual}
+                {mode === "communicator" ? t.liliVisual.split(" ").slice(1).join(" ") : t.liliVisual}
               </button>
-              <button className={`mode-button ${mode === "academy" ? "active" : ""}`} onClick={() => { if (mode !== "academy") { stopAllVoiceInput(); setMode("academy"); } }}>🎓 {uiLang==="fr"?"Académie":uiLang==="de"?"Akademie":"Academy"}</button>
-              <button className={`mode-button ${mode === "usage" ? "active" : ""}`} onClick={() => { if (mode !== "usage") { stopAllVoiceInput(); setMode("usage"); } }}>📊 {uiLang==="fr"?"Utilisation":uiLang==="de"?"Verbrauch":"Usage"}</button>
+              <button className={`mode-button ${mode === "usage" ? "active" : ""}`} onClick={() => { if (mode !== "usage") { stopAllVoiceInput(); setMode("usage"); } }}>{mode !== "communicator" && "📊 "}{uiLang==="fr"?"Utilisation":uiLang==="de"?"Verbrauch":"Usage"}</button>
             </div>
           </section>
 
@@ -1300,83 +1313,33 @@ export default function Page() {
 
           {mode === "communicator" && (
             <>
-              <section className="card spacious-card" aria-label="Communicator experience">
-                <div className="mode-row">
-                  <button className={communicatorView === "conversation" ? "mode-button active" : "mode-button"} onClick={() => { if (communicatorView !== "conversation") { stopAllVoiceInput(); setCommunicatorView("conversation"); } }}>💬 {uiLang === "de" ? "Gespräch" : "Conversation"}</button>
-                  <button className={communicatorView === "live" ? "mode-button active" : "mode-button"} onClick={() => { if (communicatorView !== "live") { stopAllVoiceInput(); setCommunicatorView("live"); } }}>🎧 {uiLang === "fr" ? "Écoute en direct" : uiLang === "de" ? "Live-Zuhören" : "Live Listening"}</button>
-                  <button className={communicatorView === "auto" ? "mode-button active" : "mode-button"} onClick={() => { if (communicatorView !== "auto") { stopAllVoiceInput(); setCommunicatorView("auto"); } }}>🎙 {uiLang === "fr" ? "Interprète automatique" : uiLang === "de" ? "Automatischer Dolmetscher" : "Auto Interpreter"}</button>
-                </div>
-              </section>
+              <nav className="aurora-subnav" aria-label="Communicator experience">
+                <button aria-pressed={communicatorView === "conversation"} className={communicatorView === "conversation" ? "active" : ""} onClick={() => { if (communicatorView !== "conversation") { stopAllVoiceInput(); setCommunicatorView("conversation"); } }}>{uiLang === "de" ? "Gespräch" : "Conversation"}</button>
+                <button aria-pressed={communicatorView === "live"} className={communicatorView === "live" ? "active" : ""} onClick={() => { if (communicatorView !== "live") { stopAllVoiceInput(); setCommunicatorView("live"); } }}>{uiLang === "fr" ? "Écoute en direct" : uiLang === "de" ? "Live-Zuhören" : "Live listening"}</button>
+                <button aria-pressed={communicatorView === "auto"} className={communicatorView === "auto" ? "active" : ""} onClick={() => { if (communicatorView !== "auto") { stopAllVoiceInput(); setCommunicatorView("auto"); } }}>{uiLang === "fr" ? "Interprète" : uiLang === "de" ? "Dolmetscher" : "Interpreter"}</button>
+              </nav>
               {communicatorView === "live" && <CommunicatorLiveListening />}
               {communicatorView === "auto" && <CommunicatorAutoInterpreter code={voiceCode} setCode={setVoiceCode} />}
               {communicatorView === "conversation" && <>
-              <section className="card spacious-card communicator-top-card">
-                <div className="section-badge">{t.communicatorBadge}</div>
-                <div className="section-title large-title">{t.communicatorTitle}</div>
-                <div className="section-note">{t.communicatorNote}</div>
-
-                <div className="grid-2 form-top-gap">
-                  <div>
-                    <label htmlFor="conv-lang-a">{t.personASpeaks}</label>
-                    <select
-                      id="conv-lang-a"
-                      value={convLangA}
-                      onChange={(e) => { stopAllVoiceInput(); setConvLangA(e.target.value); }}
-                    >
-                      {SOURCE_LANGUAGE_OPTIONS.map((language) => (
-                        <option key={language.label} value={language.label}>
-                          {language.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label htmlFor="conv-lang-b">{t.personBSpeaks}</label>
-                    <select
-                      id="conv-lang-b"
-                      value={convLangB}
-                      onChange={(e) => { stopAllVoiceInput(); setConvLangB(e.target.value); }}
-                    >
-                      {SOURCE_LANGUAGE_OPTIONS.map((language) => (
-                        <option key={language.label} value={language.label}>
-                          {language.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+              <section className="aurora-panel aurora-conversation" aria-label="Conversation">
+                <AuroraHeading title={uiLang === "de" ? "Gespräch" : "Conversation"} subtitle={t.communicatorNote} status={isListeningA || isListeningB ? t.listening : busy ? t.routing : uiLang === "fr" ? "Microphone désactivé" : uiLang === "de" ? "Mikrofon ist aus" : "Microphone is off"} active={isListeningA || isListeningB || busy} />
+                <AuroraPair swapLabel={t.swapLanguages} swap={() => { stopAllVoiceInput(); const oldA = convLangA; setConvLangA(convLangB); setConvLangB(oldA); }}>
+                  <select aria-label={t.personASpeaks} id="conv-lang-a" value={convLangA} onChange={(e) => { stopAllVoiceInput(); setConvLangA(e.target.value); }}>
+                    {SOURCE_LANGUAGE_OPTIONS.map(language => <option key={language.label} value={language.label}>{auroraFlags[language.label]} {language.label}</option>)}
+                  </select>
+                  <select aria-label={t.personBSpeaks} id="conv-lang-b" value={convLangB} onChange={(e) => { stopAllVoiceInput(); setConvLangB(e.target.value); }}>
+                    {SOURCE_LANGUAGE_OPTIONS.map(language => <option key={language.label} value={language.label}>{auroraFlags[language.label]} {language.label}</option>)}
+                  </select>
+                </AuroraPair>
+                <AuroraOrb phase={isListeningA || isListeningB ? "listening" : busy ? "translating" : "idle"} />
+                {history.length > 0 && <AuroraCaption target={t.translatedTo + " " + history[0].targetLanguageName} source={t.original + " · " + history[0].speaker} translation={history[0].translated} original={history[0].original} />}
+                <div className="aurora-conversation-options">
+                  <label className="aurora-check"><input type="checkbox" checked={autoSpeakConversation} onChange={e => { setAutoSpeakConversation(e.target.checked); if (!e.target.checked) { voiceGeneration.current += 1; window.speechSynthesis?.cancel(); } }} />{uiLang === "fr" ? "Lire automatiquement les traductions" : uiLang === "de" ? "Übersetzungen automatisch vorlesen" : "Read translations aloud automatically"}</label>
+                  <button className="secondary-btn" onClick={clearConversationMode}>{t.clearConversation}</button>
                 </div>
-
-                <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12 }}>
-                  <input type="checkbox" checked={autoSpeakConversation} onChange={e => { setAutoSpeakConversation(e.target.checked); if (!e.target.checked) { voiceGeneration.current += 1; window.speechSynthesis?.cancel(); } }} />
-                  {uiLang === "fr" ? "Lire automatiquement les traductions" : uiLang === "de" ? "Übersetzungen automatisch vorlesen" : "Read translations aloud automatically"}
-                </label>
-                <div className="actions actions-large communicator-top-actions">
-                  <button
-                    className="secondary-btn wide-btn"
-                    onClick={() => {
-                      stopAllVoiceInput();
-                      const oldA = convLangA;
-                      const oldB = convLangB;
-                      setConvLangA(oldB);
-                      setConvLangB(oldA);
-                    }}
-                  >
-                    {t.swapLanguages}
-                  </button>
-
-                  <button className="secondary-btn wide-btn" onClick={clearConversationMode}>
-                    {t.clearConversation}
-                  </button>
-                </div>
-              </section>
-
-              <div className="communicator-divider" />
-
-              <section className="grid-communicator communicator-stations">
+              <section className="grid-communicator communicator-stations aurora-stations">
                 <div className="card station-card">
-                  <div className="station-pill" />
-                  <div className="station-title">👤 {t.personA} ({convLangA})</div>
+                  <div className="station-title">{auroraFlags[convLangA]} {t.personA} · {convLangA}</div>
 
                   <div className="station-tabs">
                     <button
@@ -1469,8 +1432,7 @@ export default function Page() {
                 </div>
 
                 <div className="card station-card">
-                  <div className="station-pill" />
-                  <div className="station-title">👤 {t.personB} ({convLangB})</div>
+                  <div className="station-title">{auroraFlags[convLangB]} {t.personB} · {convLangB}</div>
 
                   <div className="station-tabs">
                     <button
@@ -1581,6 +1543,8 @@ export default function Page() {
                   ))}
                 </section>
               )}
+              <AuroraFoot voice={autoSpeakConversation ? "🎧 Voice + captions" : "Captions only"} />
+              </section>
               </>}
             </>
           )}

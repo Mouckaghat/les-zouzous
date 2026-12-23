@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { AuroraHeading, AuroraPair, AuroraOrb, AuroraCaption, AuroraFoot, auroraFlags } from "./Aurora";
 import { chooseSpeechVoice, readPreferences, savePreferences } from "./zouzousPreferences";
 
 const LANGUAGES = [
@@ -413,38 +414,39 @@ export default function CommunicatorLiveListening() {
   }
   const status = { idle: "Microphone is off", starting: "Starting microphone…", listening: "Listening for speech…", translating: "Translating…", speaking: "Playing translation · microphone paused" }[phase];
 
+  const currentStatus = finishing ? (phase === "speaking" ? "Finishing spoken translation · microphone off" : "Finishing captured phrase…") : replaying !== null ? "Playing voice · microphone off" : status;
   return (
-    <section className="card spacious-card" aria-label="Communicator live listening">
-      <div className="section-badge">LIVE LISTENING</div>
-      <div className="section-title large-title">Follow a conversation</div>
-      <p className="section-note">Choose the spoken language and translation language. Switch direction when the other person speaks. This browser-based pilot translates completed phrases, not overlapping speech. Speech services may process audio externally; all captions here are temporary.</p>
-      <div className="grid-2 form-top-gap">
-        <div><label htmlFor="live-source">Spoken language</label><select id="live-source" value={source} disabled={active} onChange={event => { setSource(event.target.value); resetPhrase(); }}>{LANGUAGES.map(lang => <option key={lang[1]}>{lang[0]}</option>)}</select></div>
-        <div><label htmlFor="live-target">Translate into</label><select id="live-target" value={target} disabled={active} onChange={event => { setTarget(event.target.value); resetPhrase(); }}>{LANGUAGES.map(lang => <option key={lang[1]}>{lang[0]}</option>)}</select></div>
-      </div>
-      <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12 }}><input type="checkbox" checked={voice} disabled={active} onChange={event => setVoice(event.target.checked)} /> Read translations aloud</label>
-      <div className="grid-2 form-top-gap">
-        <div><label htmlFor="live-voice">Voice for {target}</label><select id="live-voice" value={voiceAvailable ? savedVoice : ""} disabled={active || replaying !== null} onChange={event => setVoicePreferences(values => ({ ...values, [targetLocale]: event.target.value }))}><option value="">Automatic · prefer device voice</option>{targetVoices.map((v, index) => <option key={v.voiceURI + index} value={v.voiceURI}>{v.name}{v.localService ? " · device" : ""}</option>)}</select>{savedVoice && availableVoices.length > 0 && !voiceAvailable && <p className="section-note">Saved voice unavailable on this browser. Using automatic voice selection.</p>}</div>
-        <div className="actions"><button className="secondary-btn" disabled={active} onClick={() => replay(VOICE_TEST[target] ?? VOICE_TEST.English, targetLocale, -1)}>{replaying === -1 ? "■ Stop test" : "🔊 Test voice"}</button></div>
-      </div>
-      {audioStatus && <p role="status" style={{ fontWeight: 600 }}>{audioStatus}</p>}
-      <p className="section-note">For voice mode, wait until the spoken translation finishes before continuing. Stop or swap direction anytime; captured phrases will finish translating. For uninterrupted captions, switch voice off before starting.</p>
-      <div className="actions actions-large form-top-gap">
-        <button className="primary-btn" disabled={!preferencesReady || finishing || (!active && source === target)} onClick={() => active ? session.current?.finish() : start()}>{finishing ? "Finishing…" : active ? "■ Stop listening" : "🎤 Start listening"}</button>
-        <button className="secondary-btn" disabled={finishing} onClick={swap}>⇄ Swap direction</button>
+    <section className="aurora-panel aurora-live" aria-label="Communicator live listening">
+      <AuroraHeading title="Live listening" subtitle="Follow the conversation, in your language." status={currentStatus} active={active || replaying !== null} />
+      <AuroraPair swap={swap} disabled={finishing}>
+        <select aria-label="Spoken language" id="live-source" value={source} disabled={active} onChange={event => { setSource(event.target.value); resetPhrase(); }}>{LANGUAGES.map(lang => <option key={lang[1]} value={lang[0]}>{auroraFlags[lang[0]]} {lang[0]}</option>)}</select>
+        <select aria-label="Translate into" id="live-target" value={target} disabled={active} onChange={event => { setTarget(event.target.value); resetPhrase(); }}>{LANGUAGES.map(lang => <option key={lang[1]} value={lang[0]}>{auroraFlags[lang[0]]} {lang[0]}</option>)}</select>
+      </AuroraPair>
+      <AuroraOrb phase={replaying !== null ? "speaking" : finishing ? "finishing" : phase} />
+      <AuroraCaption target={target + " translation"} source={source + " original"} translation={latest?.translated ?? ""} original={heard} waiting={active && heard ? "Translation in progress…" : heard ? "No translation yet. Retry captured phrase." : "Translation appears here…"} />
+      <div className="aurora-actions">
+        <button className="primary-btn" disabled={!preferencesReady || finishing || (!active && source === target)} onClick={() => active ? session.current?.finish() : start()}>{finishing ? "Finishing…" : active ? "■ Stop listening" : "🎧 Start listening"}</button>
+        {latest && <button className="secondary-btn" disabled={active} onClick={() => replay(latest.translated, latest.locale, latest.id)}>{replaying === latest.id ? "■ Stop audio" : "🔊 Replay"}</button>}
         <button className="secondary-btn" onClick={() => { stop(); setHistory([]); setAudioStatus(""); setLastAudioEntry(null); resetPhrase(); }}>Clear</button>
         {!active && heard && !latest && source !== target && <button className="secondary-btn" onClick={() => start(heard)}>↻ Translate captured phrase</button>}
       </div>
-      <p role="status" style={{ fontWeight: 600 }}>{finishing ? (phase === "speaking" ? "Finishing spoken translation · microphone off" : "Finishing captured phrase…") : status}</p>
-      {error && <p role="alert" style={{ color: "#b45309" }}>{error}</p>}
-      <div className="grid-2 form-top-gap">
-        <div><strong>Original · {source}</strong><p aria-live="polite">{heard || "Waiting for speech…"}</p></div>
-        <div><strong>Latest translation</strong><p aria-live="polite">{latest ? latest.to + ": " + latest.translated : (active && heard ? "Translation in progress…" : heard ? "No translation yet. Select Translate captured phrase to retry." : "Translation appears here…")}</p></div>
-      </div>
-      {history.length > 0 && <div className="form-top-gap">
-        <strong>Session history · last 40 phrases</strong>
-        <div style={{ maxHeight: 320, overflowY: "auto", marginTop: 8 }}>
-          {[...history].reverse().map(entry => <div className="result" key={entry.id} style={{ marginBottom: 8 }}>
+      {error && <p role="alert" className="aurora-error">{error}</p>}
+      {audioStatus && <p role="status" className="aurora-audio-status">{audioStatus}</p>}
+      <AuroraFoot voice={voice ? "🎧 Voice + captions" : "Captions only"} />
+      <details className="aurora-settings">
+        <summary>Voice settings</summary>
+        <label className="aurora-check"><input type="checkbox" checked={voice} disabled={active} onChange={event => setVoice(event.target.checked)} /> Read translations aloud</label>
+        <div className="grid-2 form-top-gap">
+          <div><label htmlFor="live-voice">Voice for {target}</label><select id="live-voice" value={voiceAvailable ? savedVoice : ""} disabled={active || replaying !== null} onChange={event => setVoicePreferences(values => ({ ...values, [targetLocale]: event.target.value }))}><option value="">Automatic · prefer device voice</option>{targetVoices.map((v, index) => <option key={v.voiceURI + index} value={v.voiceURI}>{v.name}{v.localService ? " · device" : ""}</option>)}</select>{savedVoice && availableVoices.length > 0 && !voiceAvailable && <p className="section-note">Saved voice unavailable on this browser. Using automatic voice selection.</p>}</div>
+          <div className="actions"><button className="secondary-btn" disabled={active} onClick={() => replay(VOICE_TEST[target] ?? VOICE_TEST.English, targetLocale, -1)}>{replaying === -1 ? "■ Stop test" : "🔊 Test voice"}</button></div>
+        </div>
+        <p className="section-note">For voice mode, wait until the spoken translation finishes before continuing. Stop or swap direction anytime; captured phrases will finish translating. For uninterrupted captions, switch voice off before starting.</p>
+      </details>
+      <p className="aurora-privacy">Speech services may process audio externally. Completed phrases are translated; overlapping speech is not supported. Captions are temporary.</p>
+      {history.length > 0 && <div className="aurora-history">
+        <h3>Session history <span>· last 40 phrases</span></h3>
+        <div className="aurora-history-list">
+          {[...history].reverse().map(entry => <div className="aurora-history-entry" key={entry.id}>
             <small>{entry.from} → {entry.to}</small>
             <p>{entry.original}</p><p><strong>{entry.translated}</strong></p>
             <button className="secondary-btn" disabled={active} onClick={() => replay(entry.translated, entry.locale, entry.id)}>{replaying === entry.id ? "■ Stop audio" : "🔊 Replay"}</button>
@@ -455,4 +457,3 @@ export default function CommunicatorLiveListening() {
     </section>
   );
 }
-
