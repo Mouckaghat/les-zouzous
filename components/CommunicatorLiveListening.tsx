@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { chooseSpeechVoice, readPreferences, savePreferences } from "./zouzousPreferences";
 
 const LANGUAGES = [
   ["French", "FR", "fr-FR"], ["German", "DE", "de-DE"], ["English", "EN", "en-US"],
@@ -31,12 +32,7 @@ function playVoice(text: string, locale: string, signal?: AbortSignal, onStart?:
     utterance.lang = locale;
     utterance.volume = 1;
     utterance.rate = 1;
-    const matching = synth.getVoices().filter(v => v.lang.toLowerCase().replace(/_/g, "-").split("-")[0] === locale.toLowerCase().split("-")[0]);
-    const voice = matching.find(v => v.voiceURI === preferredVoice)
-      ?? matching.find(v => v.localService && v.lang.toLowerCase().replace(/_/g, "-") === locale.toLowerCase())
-      ?? matching.find(v => v.localService)
-      ?? matching.find(v => v.lang.toLowerCase().replace(/_/g, "-") === locale.toLowerCase())
-      ?? matching[0];
+    const voice = chooseSpeechVoice(synth.getVoices(), locale, preferredVoice);
     if (voice) utterance.voice = voice;
     retainedUtterance = utterance;
     let started = false;
@@ -114,12 +110,26 @@ export default function CommunicatorLiveListening() {
   const [voice, setVoice] = useState(true);
   const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [voicePreferences, setVoicePreferences] = useState<Record<string, string>>({});
+  const [preferencesReady, setPreferencesReady] = useState(false);
   const [audioStatus, setAudioStatus] = useState("");
   const [replaying, setReplaying] = useState<number | null>(null);
   const [lastAudioEntry, setLastAudioEntry] = useState<number | null>(null);
   const replayController = useRef<AbortController | null>(null);
   const session = useRef<Session | null>(null);
   const nextId = useRef(0);
+
+  useEffect(() => {
+    const saved = readPreferences();
+    setSource(saved.liveSource);
+    setTarget(saved.liveTarget);
+    setVoice(saved.liveVoice);
+    setVoicePreferences(saved.voices);
+    setPreferencesReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (preferencesReady) savePreferences({ liveSource: source, liveTarget: target, liveVoice: voice, voices: voicePreferences });
+  }, [preferencesReady, source, target, voice, voicePreferences]);
 
   useEffect(() => {
     if (!("speechSynthesis" in window)) return;
@@ -155,6 +165,7 @@ export default function CommunicatorLiveListening() {
     setError("");
     setAudioStatus("");
     setLastAudioEntry(null);
+    if (!preferencesReady) return;
     if (source === target) return setError("Choose two different languages.");
     // Use the existing shared SpeechRecognition declaration in app/page.tsx.
     const Recognizer = window.SpeechRecognition ?? window.webkitSpeechRecognition;
@@ -269,9 +280,8 @@ export default function CommunicatorLiveListening() {
             } catch (cause) {
               if (!current()) return;
               // Preserve completed translations even when the local audio engine fails.
-              setAudioStatus(cause instanceof Error ? cause.message : "Voice playback failed.");
+              setAudioStatus((cause instanceof Error ? cause.message : "Voice playback failed.") + " Automatic voice paused for this session; your saved choice is unchanged.");
               autoVoice = false;
-              setVoice(false);
             }
           }
         }
@@ -392,6 +402,8 @@ export default function CommunicatorLiveListening() {
 
   const targetLocale = (LANGUAGES.find(lang => lang[0] === target) ?? LANGUAGES[1])[2];
   const targetVoices = availableVoices.filter(v => v.lang.toLowerCase().replace(/_/g, "-").split("-")[0] === targetLocale.toLowerCase().split("-")[0]);
+  const savedVoice = voicePreferences[targetLocale] ?? "";
+  const voiceAvailable = targetVoices.some(v => v.voiceURI === savedVoice);
 
   function resetPhrase() {
     setHeard("");
@@ -411,13 +423,13 @@ export default function CommunicatorLiveListening() {
       </div>
       <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12 }}><input type="checkbox" checked={voice} disabled={active} onChange={event => setVoice(event.target.checked)} /> Read translations aloud</label>
       <div className="grid-2 form-top-gap">
-        <div><label htmlFor="live-voice">Voice for {target}</label><select id="live-voice" value={voicePreferences[targetLocale] ?? ""} disabled={active || replaying !== null} onChange={event => setVoicePreferences(values => ({ ...values, [targetLocale]: event.target.value }))}><option value="">Automatic · prefer device voice</option>{targetVoices.map((v, index) => <option key={v.voiceURI + index} value={v.voiceURI}>{v.name}{v.localService ? " · device" : ""}</option>)}</select></div>
+        <div><label htmlFor="live-voice">Voice for {target}</label><select id="live-voice" value={voiceAvailable ? savedVoice : ""} disabled={active || replaying !== null} onChange={event => setVoicePreferences(values => ({ ...values, [targetLocale]: event.target.value }))}><option value="">Automatic · prefer device voice</option>{targetVoices.map((v, index) => <option key={v.voiceURI + index} value={v.voiceURI}>{v.name}{v.localService ? " · device" : ""}</option>)}</select>{savedVoice && availableVoices.length > 0 && !voiceAvailable && <p className="section-note">Saved voice unavailable on this browser. Using automatic voice selection.</p>}</div>
         <div className="actions"><button className="secondary-btn" disabled={active} onClick={() => replay(VOICE_TEST[target] ?? VOICE_TEST.English, targetLocale, -1)}>{replaying === -1 ? "■ Stop test" : "🔊 Test voice"}</button></div>
       </div>
       {audioStatus && <p role="status" style={{ fontWeight: 600 }}>{audioStatus}</p>}
       <p className="section-note">For voice mode, wait until the spoken translation finishes before continuing. Stop or swap direction anytime; captured phrases will finish translating. For uninterrupted captions, switch voice off before starting.</p>
       <div className="actions actions-large form-top-gap">
-        <button className="primary-btn" disabled={finishing || (!active && source === target)} onClick={() => active ? session.current?.finish() : start()}>{finishing ? "Finishing…" : active ? "■ Stop listening" : "🎤 Start listening"}</button>
+        <button className="primary-btn" disabled={!preferencesReady || finishing || (!active && source === target)} onClick={() => active ? session.current?.finish() : start()}>{finishing ? "Finishing…" : active ? "■ Stop listening" : "🎤 Start listening"}</button>
         <button className="secondary-btn" disabled={finishing} onClick={swap}>⇄ Swap direction</button>
         <button className="secondary-btn" onClick={() => { stop(); setHistory([]); setAudioStatus(""); setLastAudioEntry(null); resetPhrase(); }}>Clear</button>
         {!active && heard && !latest && source !== target && <button className="secondary-btn" onClick={() => start(heard)}>↻ Translate captured phrase</button>}
