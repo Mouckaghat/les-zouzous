@@ -24,8 +24,10 @@ export function useMemoryNotebook(setError:(v:string)=>void,setMessage:(v:string
     lock.current=true;setBusy(true);setError("");setMessage("");
     try{return await work();}catch(e){setError(e instanceof Error?e.message:"Cloud memory unavailable.");return undefined;}finally{lock.current=false;setBusy(false);}
   }
+  const renderedSnapshot=snapshot.current,renderedLocal=local.current;
   async function persist(next:Word[]):Promise<boolean>{
     const saved=await run(async()=>{
+      if(snapshot.current!==renderedSnapshot||(!snapshot.current&&local.current!==renderedLocal))throw Error("The notebook changed while you were editing. Review the current notebook before saving.");
       if(snapshot.current){
         const r=await request("write",{version:snapshot.current.version,words:next});
         if(r.data.notebook)adopt(r.data.notebook);
