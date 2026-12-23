@@ -1,6 +1,8 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import {AuroraHeading,AuroraOrb} from "../../components/Aurora";
+import {AuroraBrand,AuroraNavigation,AuroraFooter,productHref,type InterfaceLanguage} from "../../components/AuroraShell";
+import {readPreferences} from "../../components/zouzousPreferences";
 import {playBrowserVoice} from "../../components/browserVoice";
 import {languageCodes,VOICE_LANGUAGES,type VoiceLanguage} from "../../lib/voiceLanguages";
 import {ROOM_DURATIONS,ROOM_MAX_CHARS,ROOM_MAX_MESSAGES,ROOM_MAX_PHRASE,ROOM_MAX_MEMBERS,roomCaption,roomTargetLanguages,roomTranslationCost,type RoomMode,type RoomCredentials,type RoomMessage,type RoomView} from "../../lib/roomTypes";
@@ -21,6 +23,8 @@ async function api(body:Record<string,unknown>,signal?:AbortSignal):Promise<ApiR
 function readSession():RoomCredentials|null{try{const v=JSON.parse(sessionStorage.getItem(CACHE)||"null");return v&&typeof v.id==="string"&&typeof v.token==="string"?v:null;}catch{return null;}}
 function saveSession(c:RoomCredentials|null){try{if(c)sessionStorage.setItem(CACHE,JSON.stringify(c));else sessionStorage.removeItem(CACHE);}catch{/* optional per-tab recovery */}}
 export default function SharedRooms(){
+  const [shellLanguage,setShellLanguage]=useState<InterfaceLanguage>("en");
+  useEffect(()=>{setShellLanguage(readPreferences().uiLang??"en");},[]);
   const [configured,setConfigured]=useState<boolean|null>(null),[invitation,setInvitation]=useState<{id:string;invite:string}|null>(null),[pair,setPair]=useState<[VoiceLanguage,VoiceLanguage]>(["en","de"]),[roomMode,setRoomMode]=useState<RoomMode>("multi"),[allowedLanguages,setAllowedLanguages]=useState<VoiceLanguage[]>([]),[language,setLanguage]=useState<VoiceLanguage>("en");
   const [displayName,setDisplayName]=useState(""),[accessCode,setAccessCode]=useState(""),[duration,setDuration]=useState(30),[consent,setConsent]=useState(false);
   const [room,setRoom]=useState<RoomView|null>(null),[credentials,setCredentials]=useState<RoomCredentials|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[status,setStatus]=useState(""),[draft,setDraft]=useState(""),[recording,setRecording]=useState(false),[audio,setAudio]=useState(false),[speaking,setSpeaking]=useState(false),[supported,setSupported]=useState(false),[clock,setClock]=useState(0),[copied,setCopied]=useState(false);
@@ -129,8 +133,9 @@ export default function SharedRooms(){
   const charsRemaining=room?Math.max(0,ROOM_MAX_CHARS-room.usedChars):0;
   const fmt=(s:number)=>`${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;
   return <main className="page page-aurora rooms-page">
-    <header className="aurora-brand"><a className="room-brand" href="/">Les Zouzous <small>Jura Technology</small></a><a className="secondary-btn" href="/">← Back to Communicator</a></header>
-    <nav className="aurora-subnav" aria-label="Communicator"><a href="/">Communicator</a><span className="active">Shared rooms</span></nav>
+    <AuroraBrand language={shellLanguage} homeHref={productHref("communicator")} actions={<a className="aurora-text-button" href={productHref("communicator")}>{shellLanguage==="fr"?"← Communicateur":shellLanguage==="de"?"← Kommunikator":"← Back to Communicator"}</a>}/>
+    <AuroraNavigation mode="communicator" language={shellLanguage}/>
+    <nav className="aurora-subnav" aria-label="Communicator experience"><a href={productHref("communicator")}>{shellLanguage==="fr"?"Communicateur":shellLanguage==="de"?"Kommunikator":"Communicator"}</a><span className="active" aria-current="page">{shellLanguage==="fr"?"Salons":shellLanguage==="de"?"Räume":"Shared rooms"}</span></nav>
     <section className="aurora-panel room-panel">
       <AuroraHeading title={room?"Your conversation room":invitation?"Join a conversation":"Shared conversation rooms"} subtitle={room?"Speak your language. Everyone receives the phrase in theirs.":invitation?"Choose your language to join the private room.":"Invite family and friends with one private link."} status={room?recording?"Listening":speaking?"Speaking":busy?"Translating":"Room open":configured===null?"Connecting":configured?"Private invitation":"Unavailable"} active={Boolean(room)}/>
       {error&&<p className="aurora-error" role="alert">{error}</p>}{status&&<p className="room-notice" role="status">{status}</p>}
@@ -162,6 +167,6 @@ export default function SharedRooms(){
         <div className="aurora-actions"><button className={room.me.host?"stop-btn":"secondary-btn"} disabled={busy} onClick={()=>{if(!room.me.host||confirm("Close this room for everyone and clear its conversation?"))void leave(room.me.host);}}>{room.me.host?"Close room for everyone":"Leave room"}</button></div>
       </>}
     </section>
-    <footer className="app-footer">© Lobster Inc. / Jura Technology. All rights reserved.<div style={{marginTop:6,fontSize:12,opacity:.75}}>{process.env.NEXT_PUBLIC_BUILD_COMMIT?`Commit ${process.env.NEXT_PUBLIC_BUILD_COMMIT.slice(0,7)}`:"Commit unavailable · local build"}</div></footer>
+    <AuroraFooter text={shellLanguage==="fr"?"© Lobster Inc. / Jura Technology. Tous droits réservés.":shellLanguage==="de"?"© Lobster Inc. / Jura Technology. Alle Rechte vorbehalten.":"© Lobster Inc. / Jura Technology. All rights reserved."}/>
   </main>;
 }

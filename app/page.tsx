@@ -4,6 +4,7 @@ import Image from "next/image";
 import CommunicatorLiveListening from "../components/CommunicatorLiveListening";
 import CommunicatorAutoInterpreter from "../components/CommunicatorAutoInterpreter";
 import { AuroraHeading, AuroraPair, AuroraOrb, AuroraCaption, AuroraFoot, auroraFlags } from "../components/Aurora";
+import { AuroraBrand, AuroraNavigation, AuroraFooter, requestedProduct } from "../components/AuroraShell";
 import VoiceUsageDashboard from "../components/VoiceUsageDashboard";
 import ZouzousAcademy from "../components/ZouzousAcademy";
 import { chooseSpeechVoice, readPreferences, savePreferences } from "../components/zouzousPreferences";
@@ -547,17 +548,22 @@ export default function Page() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const cameraGeneration = useRef(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const photoInputARef = useRef<HTMLInputElement | null>(null);
   const photoInputBRef = useRef<HTMLInputElement | null>(null);
 
   const t = UI[uiLang ?? "en"];
+  const common = uiLang==="fr" ? {ready:"Prêt",translation:"Traduction",waiting:"La traduction apparaîtra ici.",documentWaiting:"Le texte extrait apparaîtra ici.",target:"Langue de traduction"} : uiLang==="de" ? {ready:"Bereit",translation:"Übersetzung",waiting:"Die Übersetzung erscheint hier.",documentWaiting:"Der erkannte Text erscheint hier.",target:"Übersetzungssprache"} : {ready:"Ready",translation:"Translation",waiting:"Your translation will appear here.",documentWaiting:"Extracted text will appear here.",target:"Translation language"};
 
   useEffect(() => {
     const saved = readPreferences();
     setUiLang(saved.uiLang);
     setShowLanguagePicker(!saved.uiLang);
-    setMode(saved.mode);
+    const url = new URL(window.location.href);
+    const requested = requestedProduct(url.searchParams.get("mode"));
+    setMode(requested ?? saved.mode);
+    if (requested) { url.searchParams.delete("mode"); window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash); }
     setCommunicatorView(saved.communicatorView);
     setConvLangA(saved.conversationSource);
     setConvLangB(saved.conversationTarget);
@@ -652,6 +658,7 @@ export default function Page() {
   }
 
   function clearLiliMode() {
+    stopCamera();
     setOcrImage("");
     setOcrExtractedText("");
     setOcrTranslatedText("");
@@ -768,6 +775,7 @@ export default function Page() {
   }
 
   async function handleSingleTranslate() {
+    stopAllVoiceInput();
     setWarning("");
     setSingleTranslatedText("");
 
@@ -905,6 +913,7 @@ export default function Page() {
   }
 
   async function openCamera() {
+    const generation=++cameraGeneration.current;
     setWarning("");
 
     try {
@@ -913,15 +922,17 @@ export default function Page() {
         audio: false
       });
 
+      if (generation!==cameraGeneration.current) {stream.getTracks().forEach(track=>track.stop());return;}
+      streamRef.current?.getTracks().forEach(track=>track.stop());
       streamRef.current = stream;
       setCameraOpen(true);
     } catch {
-      setWarning(t.errorCamera);
-      setCameraOpen(false);
+      if (generation===cameraGeneration.current) {setWarning(t.errorCamera);setCameraOpen(false);}
     }
   }
 
   function stopCamera() {
+    cameraGeneration.current += 1;
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -1018,6 +1029,7 @@ export default function Page() {
         LANGUAGE_CODE_BY_LABEL[singleTargetLang] || "EN"
       );
       setOcrTranslatedText(translated);
+      setSingleSourceLang("Auto-detect");
       setSingleSourceText(sourceText);
       setSingleTranslatedText(translated);
     } catch (error) {
@@ -1058,6 +1070,14 @@ export default function Page() {
     } catch { setShareStatus("manual"); }
   }
 
+  function switchMode(next:Mode) {
+    if(next===mode)return;
+    stopAllVoiceInput();
+    if(mode==="lili_visual")stopCamera();
+    setWarning("");
+    setMode(next);
+  }
+
   function chooseLanguage(lang: UiLang) {
     setUiLang(lang);
     setShowLanguagePicker(false);
@@ -1068,246 +1088,64 @@ export default function Page() {
   }
 
   return (
-    <main className={uiLang && mode === "communicator" ? "page page-aurora" : "page"}>
+    <main className="page page-aurora" data-product={uiLang?mode:"welcome"}>
       {!uiLang && (
-        <section className="brand-gate">
-          <button
-            type="button"
-            className="logo-entry-button"
-            onClick={() => setShowLanguagePicker((prev) => !prev)}
-          >
-            <div className="logo-entry-glow square-glow">
-              <Image
-                src="/blue_lobster.png"
-                alt="Lobster Inc logo"
-                width={120}
-                height={120}
-                className="logo-image"
-                priority
-              />
-            </div>
-          </button>
-
-          <h1 className="brand-gate-title">Les Zouzous — Universal Family Translator</h1>
-          <div className="brand-gate-subtitle">{t.chooseLanguage}</div>
-
-          {showLanguagePicker && (
-            <div className="flag-row">
-              <button className="flag-button" onClick={() => chooseLanguage("en")}>
-                🇬🇧 English
-              </button>
-              <button className="flag-button" onClick={() => chooseLanguage("fr")}>
-                🇫🇷 Français
-              </button>
-              <button className="flag-button" onClick={() => chooseLanguage("de")}>
-                🇩🇪 Deutsch
-              </button>
-            </div>
-          )}
+        <section className="brand-gate aurora-welcome" aria-label="Choose your interface language">
+          <div className="aurora-welcome-logo"><Image src="/blue_lobster.png" alt="Lobster Inc logo" width={92} height={92} priority/></div>
+          <h1 className="brand-gate-title">Les Zouzous</h1>
+          <p className="brand-gate-subtitle">Choose your language · Choisissez votre langue · Wählen Sie Ihre Sprache</p>
+          <div className="flag-row">
+            <button className="secondary-btn" onClick={()=>chooseLanguage("en")}>🇬🇧 English</button>
+            <button className="secondary-btn" onClick={()=>chooseLanguage("fr")}>🇫🇷 Français</button>
+            <button className="secondary-btn" onClick={()=>chooseLanguage("de")}>🇩🇪 Deutsch</button>
+          </div>
+          <p className="aurora-welcome-brand">Lobster Inc. / Jura Technology</p>
         </section>
       )}
 
       {uiLang && (
         <>
-          {mode === "communicator" ? <header className="aurora-brand">
-            <button type="button" className="aurora-brand-button" aria-label="Open language selector" onClick={() => setShowLanguagePicker(prev => !prev)}>
-              <span className="aurora-brand-logo"><Image src="/blue_lobster.png" alt="" width={38} height={38} /></span>
-              <span><strong>Les Zouzous</strong><small>Jura Technology</small></span>
-            </button>
-            <div className="aurora-brand-actions">
-              <button type="button" className="aurora-text-button" onClick={() => setShowLanguagePicker(prev => !prev)}>{uiLang.toUpperCase()} ▾</button>
-              <button type="button" className="aurora-text-button" onClick={shareLesZouzous}>↗ {uiLang === "fr" ? "Partager" : uiLang === "de" ? "Teilen" : "Share"}</button>
-            </div>
-            {showLanguagePicker && <div className="aurora-brand-languages"><button className="secondary-btn" onClick={() => chooseLanguage("en")}>🇬🇧 English</button><button className="secondary-btn" onClick={() => chooseLanguage("fr")}>🇫🇷 Français</button><button className="secondary-btn" onClick={() => chooseLanguage("de")}>🇩🇪 Deutsch</button></div>}
-            {shareStatus === "copied" && <p role="status" className="aurora-share-status">{uiLang === "fr" ? "Lien copié." : uiLang === "de" ? "Link kopiert." : "Link copied."}</p>}
-            {shareStatus === "manual" && <p role="status" className="aurora-share-status"><a href="https://les-zouzous.vercel.app/">https://les-zouzous.vercel.app/</a></p>}
-          </header> : <section className="hero hero-centered">
-            <button
-              type="button"
-              className="hero-logo-button"
-              onClick={() => setShowLanguagePicker((prev) => !prev)}
-              aria-label="Open language selector"
-            >
-              <div className="logo-wrap logo-wrap-strong square-glow">
-                <Image
-                  src="/blue_lobster.png"
-                  alt="Lobster Inc logo"
-                  width={92}
-                  height={92}
-                  className="logo-image"
-                  priority
-                />
-              </div>
-            </button>
-
-            <h1 className="hero-title">{t.appTitle}</h1>
-            <p className="hero-blue-line">{t.appBlueLine}</p>
-            <p className="hero-subtitle">{t.appSubtitle}</p>
-            <div className="actions" style={{ justifyContent: "center", marginTop: 12 }}>
-              <button type="button" className="secondary-btn" onClick={shareLesZouzous}>↗ {uiLang === "fr" ? "Partager Les Zouzous" : uiLang === "de" ? "Les Zouzous teilen" : "Share Les Zouzous"}</button>
-            </div>
-            {shareStatus === "copied" && <p role="status" className="section-note">{uiLang === "fr" ? "Lien copié." : uiLang === "de" ? "Link kopiert." : "Link copied."}</p>}
-            {shareStatus === "manual" && <p role="status" className="section-note"><a href="https://les-zouzous.vercel.app/">https://les-zouzous.vercel.app/</a></p>}
-
-            {showLanguagePicker && (
-              <div className="flag-row compact">
-                <button className="flag-button" onClick={() => chooseLanguage("en")}>
-                  🇬🇧 English
-                </button>
-                <button className="flag-button" onClick={() => chooseLanguage("fr")}>
-                  🇫🇷 Français
-                </button>
-                <button className="flag-button" onClick={() => chooseLanguage("de")}>
-                  🇩🇪 Deutsch
-                </button>
-              </div>
-            )}
-          </section>}
-
-          <section className={mode === "communicator" ? "aurora-main-nav" : "card jura-card"} aria-label="Main navigation">
-            {mode !== "communicator" && <div className="section-title jura-heading">{t.juraTitle}</div>}
-
-            <div className="mode-row mode-row-large">
-              <button
-                className={`mode-button ${mode === "translator" ? "active" : ""}`}
-                onClick={() => { if (mode !== "translator") { stopAllVoiceInput(); setMode("translator"); } }}
-              >
-                {mode === "communicator" ? t.translator.split(" ").slice(1).join(" ") : t.translator}
-              </button>
-              <button
-                className={`mode-button ${mode === "communicator" ? "active" : ""}`}
-                onClick={() => { if (mode !== "communicator") { stopAllVoiceInput(); setMode("communicator"); } }}
-              >
-                {mode === "communicator" ? t.communicator.split(" ").slice(1).join(" ") : t.communicator}
-              </button>
-              <button className={`mode-button ${mode === "academy" ? "active" : ""}`} onClick={() => { if (mode !== "academy") { stopAllVoiceInput(); setMode("academy"); } }}>{mode !== "communicator" && "🎓 "}{uiLang==="fr"?"Académie":uiLang==="de"?"Akademie":"Academy"}</button>
-              <button
-                className={`mode-button ${mode === "lili_visual" ? "active" : ""}`}
-                onClick={() => { if (mode !== "lili_visual") { stopAllVoiceInput(); setMode("lili_visual"); } }}
-              >
-                {mode === "communicator" ? t.liliVisual.split(" ").slice(1).join(" ") : t.liliVisual}
-              </button>
-              <button className={`mode-button ${mode === "usage" ? "active" : ""}`} onClick={() => { if (mode !== "usage") { stopAllVoiceInput(); setMode("usage"); } }}>{mode !== "communicator" && "📊 "}{uiLang==="fr"?"Utilisation":uiLang==="de"?"Verbrauch":"Usage"}</button>
-            </div>
-          </section>
+          <AuroraBrand language={uiLang} onLanguage={()=>setShowLanguagePicker(prev=>!prev)} expanded={showLanguagePicker} onChoose={chooseLanguage}
+            actions={<button type="button" className="aurora-text-button" onClick={shareLesZouzous}>↗ {uiLang==="fr"?"Partager":uiLang==="de"?"Teilen":"Share"}</button>}
+            notice={shareStatus==="copied"?(uiLang==="fr"?"Lien copié.":uiLang==="de"?"Link kopiert.":"Link copied."):shareStatus==="manual"?<a href="https://les-zouzous.vercel.app/">https://les-zouzous.vercel.app/</a>:undefined}/>
+          <AuroraNavigation mode={mode} language={uiLang} onSelect={switchMode}/>
 
           {mode === "academy" && <ZouzousAcademy code={voiceCode} setCode={setVoiceCode} />}
           {mode === "usage" && <VoiceUsageDashboard code={voiceCode} setCode={setVoiceCode} />}
 
           {mode === "translator" && (
-            <section className="card spacious-card">
-              <div className="section-badge">{t.translatorBadge}</div>
-              <div className="section-title large-title">{t.translatorTitle}</div>
-              <div className="section-note">{t.translatorNote}</div>
-
-              <div className="grid-2 form-top-gap">
-                <div>
+            <section className="aurora-panel aurora-product aurora-translator" aria-label="Translator">
+              <AuroraHeading title={t.translatorTitle} subtitle={t.translatorNote} status={isListeningSingle?t.listening:busy?t.routing:common.ready} active={isListeningSingle||busy}/>
+              <div className="aurora-workspace-grid">
+                <section className="aurora-workspace-card">
                   <label htmlFor="single-source">{t.from}</label>
-                  <select
-                    id="single-source"
-                    value={singleSourceLang}
-                    onChange={(e) => setSingleSourceLang(e.target.value)}
-                  >
-                    {SOURCE_LANGUAGE_OPTIONS.map((language) => (
-                      <option key={language.label} value={language.label}>
-                        {language.label}
-                      </option>
-                    ))}
+                  <select id="single-source" value={singleSourceLang} disabled={busy} onChange={e=>{stopAllVoiceInput();setSingleSourceLang(e.target.value);setSingleTranslatedText("");}}>
+                    {SOURCE_LANGUAGE_OPTIONS.map(language=><option key={language.label} value={language.label}>{auroraFlags[language.label]} {language.label}</option>)}
                   </select>
-                </div>
-
-                <div>
-                  <label htmlFor="single-target">{t.to}</label>
-                  <select
-                    id="single-target"
-                    value={singleTargetLang}
-                    onChange={(e) => setSingleTargetLang(e.target.value)}
-                  >
-                    {TARGET_LANGUAGE_OPTIONS.map((language) => (
-                      <option key={language.label} value={language.label}>
-                        {language.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="divider-line" />
-
-              <div className="text-block">
-                <label htmlFor="single-text">{t.writeYourText}</label>
-                <textarea
-                  id="single-text"
-                  value={singleSourceText}
-                  onChange={(e) => setSingleSourceText(e.target.value)}
-                  placeholder={t.typeHere}
-                />
-              </div>
-
-              {isListeningSingle && (
-                <div className="listening-box">
-                  <div className="listening-inline">
-                    <span className="pulse-dot" />
-                    <span>{t.listening}</span>
+                  <div className="form-top-gap">
+                    <label htmlFor="single-text">{t.writeYourText}</label>
+                    <textarea id="single-text" value={singleSourceText} disabled={busy} onChange={e=>{setSingleSourceText(e.target.value);setSingleTranslatedText("");}} placeholder={t.typeHere}/>
                   </div>
-                </div>
-              )}
-
-              <div className="actions actions-large">
-                <button className="primary-btn" onClick={handleSingleTranslate} disabled={busy}>
-                  {busy ? "..." : t.translate}
-                </button>
-
-                <button className="secondary-btn" onClick={clearSingleMode}>
-                  {t.clear}
-                </button>
-
-                {supportsSpeech && !isListeningSingle && (
-                  <button
-                    className="secondary-btn"
-                    onClick={() =>
-                      startSpeechInput(
-                        "single",
-                        singleSourceLang === "Auto-detect" ? "English" : singleSourceLang,
-                        setSingleSourceText
-                      )
-                    }
-                  >
-                    {t.startListening}
-                  </button>
-                )}
-
-                {supportsSpeech && isListeningSingle && (
-                  <button className="stop-btn" onClick={() => stopRecognition("single")}>
-                    {t.stopListening}
-                  </button>
-                )}
-
-                {singleTranslatedText && (
-                  <button
-                    className="secondary-btn"
-                    onClick={() =>
-                      speakText(
-                        singleTranslatedText,
-                        LANGUAGE_CODE_BY_LABEL[singleTargetLang] || "EN"
-                      )
-                    }
-                  >
-                    {t.speakOut}
-                  </button>
-                )}
+                  {isListeningSingle&&<div className="listening-box" role="status"><div className="listening-inline"><span className="pulse-dot"/>{t.listening}</div></div>}
+                  <div className="actions">
+                    <button className="primary-btn" onClick={handleSingleTranslate} disabled={busy}>{busy?t.routing:t.translate}</button>
+                    {supportsSpeech&&!isListeningSingle&&<button className="secondary-btn" disabled={busy} onClick={()=>startSpeechInput("single",singleSourceLang==="Auto-detect"?"English":singleSourceLang,value=>{setSingleSourceText(value);setSingleTranslatedText("");})}>{t.startListening}</button>}
+                    {supportsSpeech&&isListeningSingle&&<button className="stop-btn" onClick={()=>stopRecognition("single")}>{t.stopListening}</button>}
+                    <button className="secondary-btn" disabled={busy} onClick={()=>{stopAllVoiceInput();clearSingleMode();}}>{t.clear}</button>
+                  </div>
+                </section>
+                <section className="aurora-workspace-card aurora-workspace-output">
+                  <label htmlFor="single-target">{t.to}</label>
+                  <select id="single-target" value={singleTargetLang} disabled={busy} onChange={e=>{stopAllVoiceInput();setSingleTargetLang(e.target.value);setSingleTranslatedText("");setOcrTranslatedText("");}}>
+                    {TARGET_LANGUAGE_OPTIONS.map(language=><option key={language.label} value={language.label}>{auroraFlags[language.label]} {language.label}</option>)}
+                  </select>
+                  <div className="form-top-gap aurora-output-heading">{common.translation}</div>
+                  <div className={"aurora-text-output"+(!singleTranslatedText?" aurora-placeholder":"")} aria-live="polite">{singleTranslatedText||common.waiting}</div>
+                  {singleTranslatedText&&<div className="actions"><button className="secondary-btn" onClick={()=>{stopAllVoiceInput();speakText(singleTranslatedText,LANGUAGE_CODE_BY_LABEL[singleTargetLang]||"EN");}}>{t.speakOut}</button></div>}
+                </section>
               </div>
-
-              {warning && <div className="warning">{warning}</div>}
-
-              {singleTranslatedText && (
-                <div className="result">
-                  <b>{t.translationIn} {singleTargetLang}</b>
-                  <br />
-                  <br />
-                  {singleTranslatedText}
-                </div>
-              )}
+              {warning&&<div className="aurora-error" role="alert">{warning}</div>}
+              <AuroraFoot voice="DeepL" note="Browser voice"/>
             </section>
           )}
 
@@ -1551,149 +1389,45 @@ export default function Page() {
           )}
 
           {mode === "lili_visual" && (
-            <>
-              <section className="card spacious-card">
-                <div className="section-badge">{t.liliBadge}</div>
-                <div className="section-title large-title">{t.liliTitle}</div>
-                <div className="section-note">{t.liliNote}</div>
-                <div className="section-subnote">{t.liliSubNote}</div>
-
-                <div className="grid-2 form-top-gap">
-                  <div>
-                    <label htmlFor="ocr-lang">{t.liliLanguage}</label>
-                    <select
-                      id="ocr-lang"
-                      value={ocrLang}
-                      onChange={(e) => setOcrLang(e.target.value)}
-                    >
-                      {SOURCE_LANGUAGE_OPTIONS.map((language) => (
-                        <option key={language.label} value={language.label}>
-                          {language.label}
-                        </option>
-                      ))}
-                    </select>
+            <section className="aurora-panel aurora-product aurora-lili" aria-label="Lili Visual">
+              <AuroraHeading title="Lili Visual" subtitle={t.liliNote} status={ocrBusy?t.liliRunning:busy?t.routing:common.ready} active={ocrBusy||busy}/>
+              <div className="aurora-workspace-grid">
+                <section className="aurora-workspace-card">
+                  <h3>{t.imagePreview}</h3>
+                  <label htmlFor="ocr-lang">{t.liliLanguage}</label>
+                  <select id="ocr-lang" value={ocrLang} disabled={ocrBusy||busy} onChange={e=>setOcrLang(e.target.value)}>
+                    {SOURCE_LANGUAGE_OPTIONS.map(language=><option key={language.label} value={language.label}>{auroraFlags[language.label]} {language.label}</option>)}
+                  </select>
+                  <div className="form-top-gap"><label htmlFor="lili-upload">{t.uploadImage}</label><input id="lili-upload" ref={fileInputRef} type="file" accept="image/*" disabled={ocrBusy||busy} onChange={handleUploadChange}/></div>
+                  <div className="actions">
+                    {!cameraOpen?<button className="secondary-btn" disabled={ocrBusy||busy} onClick={openCamera}>{t.openCamera}</button>:<><button className="secondary-btn" onClick={stopCamera}>{t.closeCamera}</button><button className="secondary-btn" disabled={ocrBusy||busy} onClick={capturePhoto}>{t.capturePhoto}</button></>}
+                    <button className="secondary-btn" disabled={ocrBusy||busy} onClick={clearLiliMode}>{t.clear}</button>
                   </div>
-
-                  <div>
-                    <label>{t.uploadImage}</label>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/*"
-                      onChange={handleUploadChange}
-                    />
-                  </div>
-                </div>
-
-                <div className="actions actions-large">
-                  {!cameraOpen ? (
-                    <button className="secondary-btn" onClick={openCamera}>
-                      {t.openCamera}
-                    </button>
-                  ) : (
-                    <>
-                      <button className="secondary-btn" onClick={stopCamera}>
-                        {t.closeCamera}
-                      </button>
-                      <button className="primary-btn" onClick={capturePhoto}>
-                        {t.capturePhoto}
-                      </button>
-                    </>
-                  )}
-
-                  <button className="secondary-btn" onClick={clearLiliMode}>
-                    {t.clear}
-                  </button>
-                </div>
-
-                {cameraOpen && (
-                  <div className="camera-panel">
-                    <video
-                      ref={videoRef}
-                      className="camera-video"
-                      playsInline
-                      muted
-                      autoPlay
-                    />
-                    <canvas ref={canvasRef} style={{ display: "none" }} />
-                  </div>
-                )}
-
-                {warning && <div className="warning">{warning}</div>}
-              </section>
-
-              <section className="card spacious-card">
-                <div className="section-title medium-title">{t.imagePreview}</div>
-
-                {ocrImage ? (
-                  <div className="ocr-preview-wrap">
-                    <img src={ocrImage} alt="Lili preview" className="ocr-preview" />
-                  </div>
-                ) : (
-                  <div className="small">{t.noImageYet}</div>
-                )}
-
-                <div className="actions actions-large">
-                  <button className="primary-btn" onClick={runOcr} disabled={ocrBusy}>
-                    {ocrBusy ? t.liliRunning : t.runLili}
-                  </button>
-
-                  {ocrExtractedText && (
-                    <>
-                      <button
-                        className="secondary-btn"
-                        onClick={() => {
-                          setSingleSourceText(ocrExtractedText);
-                          setMode("translator");
-                        }}
-                      >
-                        {t.copyToTranslator}
-                      </button>
-
-                      <button
-                        className="secondary-btn"
-                        onClick={translateExtractedText}
-                        disabled={busy}
-                      >
-                        {busy ? "..." : t.translateExtractedText}
-                      </button>
-                    </>
-                  )}
-                </div>
-              </section>
-
-              <section className="card spacious-card">
-                <div className="section-title medium-title">{t.extractedText}</div>
-                <pre className="document-preview">{ocrExtractedText || t.typeHere}</pre>
-              </section>
-
-              {ocrTranslatedText && (
-                <section className="card spacious-card">
-                  <div className="section-title medium-title">{t.translatedDocument}</div>
-                  <pre className="document-preview translated-preview">
-                    {ocrTranslatedText}
-                  </pre>
-
-                  <div className="actions actions-large">
-                    <button className="secondary-btn" onClick={saveTranslatedAsPdf}>
-                      {t.savePdf}
-                    </button>
+                  {cameraOpen&&<div className="camera-panel"><video ref={videoRef} className="camera-video" playsInline muted autoPlay/><canvas ref={canvasRef} style={{display:"none"}}/></div>}
+                  <div className={"aurora-image-stage"+(!ocrImage?" aurora-placeholder":"")}>{ocrImage?<img src={ocrImage} alt={t.imagePreview} className="ocr-preview"/>:t.noImageYet}</div>
+                  <div className="actions"><button className="primary-btn" disabled={ocrBusy||busy||!ocrImage} onClick={runOcr}>{ocrBusy?t.liliRunning:t.runLili}</button></div>
+                  <p className="section-note">{t.liliSubNote}</p>
+                </section>
+                <section className="aurora-workspace-card aurora-workspace-output">
+                  <h3>{t.extractedText}</h3>
+                  <pre className={"document-preview aurora-document-output"+(!ocrExtractedText?" aurora-placeholder":"")} aria-live="polite">{ocrExtractedText||common.documentWaiting}</pre>
+                  <label htmlFor="lili-target">{common.target}</label>
+                  <select id="lili-target" value={singleTargetLang} disabled={busy||ocrBusy} onChange={e=>{setSingleTargetLang(e.target.value);setSingleTranslatedText("");setOcrTranslatedText("");}}>
+                    {TARGET_LANGUAGE_OPTIONS.map(language=><option key={language.label} value={language.label}>{auroraFlags[language.label]} {language.label}</option>)}
+                  </select>
+                  <div className="actions">
+                    <button className="primary-btn" disabled={!ocrExtractedText||ocrBusy||busy} onClick={translateExtractedText}>{busy?t.routing:t.translateExtractedText}</button>
+                    <button className="secondary-btn" disabled={!ocrExtractedText||ocrBusy||busy} onClick={()=>{setSingleSourceLang("Auto-detect");setSingleSourceText(ocrExtractedText);setSingleTranslatedText("");switchMode("translator");}}>{t.copyToTranslator}</button>
                   </div>
                 </section>
-              )}
-            </>
+              </div>
+              {warning&&<div className="aurora-error" role="alert">{warning}</div>}
+              {ocrTranslatedText&&<section className="aurora-workspace-card aurora-lili-translated"><h3>{t.translatedDocument} · {singleTargetLang}</h3><pre className="document-preview translated-preview" aria-live="polite">{ocrTranslatedText}</pre><div className="actions"><button className="secondary-btn" onClick={saveTranslatedAsPdf}>{t.savePdf}</button></div></section>}
+              <AuroraFoot voice="Lili Visual · OCR" note="DeepL"/>
+            </section>
           )}
 
-          <footer className="app-footer">
-            <div>{t.footer}</div>
-            <div style={{ marginTop: 6, fontSize: "0.78rem", opacity: 0.75 }}>
-              {process.env.NEXT_PUBLIC_BUILD_COMMIT && process.env.NEXT_PUBLIC_BUILD_COMMIT !== "local" ? (
-                <a href={`https://github.com/Mouckaghat/les-zouzous/commit/${process.env.NEXT_PUBLIC_BUILD_COMMIT}`} target="_blank" rel="noreferrer" title={process.env.NEXT_PUBLIC_BUILD_COMMIT} style={{ color: "inherit" }}>
-                  Commit {process.env.NEXT_PUBLIC_BUILD_COMMIT.slice(0, 7)}
-                </a>
-              ) : "Commit unavailable · local build"}
-            </div>
-          </footer>
+          <AuroraFooter text={t.footer}/>
         </>
       )}
     </main>
