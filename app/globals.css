@@ -835,3 +835,10 @@ body:has(.page-aurora), html:has(.page-aurora) { background: #080e16; }
 .room-invite input{grid-column:1/-1;font-size:11px}.room-compose{max-width:650px;margin:16px auto;display:grid;gap:7px}
 .room-compose button{justify-self:end}.room-notice{font-size:13px;color:#85dfd5;text-align:center;margin:12px 0}
 @media(max-width:530px){.room-grid{grid-template-columns:1fr;gap:9px}.room-invite{grid-template-columns:1fr}.room-invite button{justify-self:start}.room-invite input{grid-column:auto}.rooms-page .aurora-brand .secondary-btn{font-size:11px;padding:7px 10px}.room-brand{font-size:16px}.aurora-subnav .room-nav-link{font-size:12px;padding:8px}}
+
+/* Action 019 — two clearly distinguished language modes, within Aurora. */
+.room-mode-select{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 20px}
+.room-mode-select button{display:grid;gap:6px;text-align:left;border:1px solid #2a4154;background:#101e2b;color:#dceaf3;padding:14px;border-radius:11px;min-width:0}
+.room-mode-select button.selected{border-color:#61c9d7;background:linear-gradient(140deg,#1a3a4c,#10353b);box-shadow:0 0 18px #53d9eb13}
+.room-mode-select strong{font-size:14px;font-weight:600}.room-mode-select span{font-size:12px;line-height:1.45;color:#b5c9d8}
+@media(max-width:530px){.room-mode-select{grid-template-columns:1fr}}

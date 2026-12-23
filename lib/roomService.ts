@@ -1,8 +1,8 @@
 import {createHash,randomBytes,timingSafeEqual} from "node:crypto";
-import {isVoiceLanguage,otherLanguage,type VoiceLanguage} from "./voiceLanguages";
-import {ROOM_DURATIONS,ROOM_MAX_MEMBERS,ROOM_MAX_MESSAGES,ROOM_MAX_CHARS,ROOM_MAX_PHRASE,type RoomMember,type RoomMessage,type RoomView} from "./roomTypes";
+import {isVoiceLanguage,languageCodes,type VoiceLanguage} from "./voiceLanguages";
+import {ROOM_DURATIONS,ROOM_MAX_MEMBERS,ROOM_MAX_MESSAGES,ROOM_MAX_CHARS,ROOM_MAX_PHRASE,roomTargetLanguages,roomTranslationCost,type RoomMember,type RoomMessage,type RoomView,type RoomMode} from "./roomTypes";
 export type Member = RoomMember & {hash:string; lastSent:number};
-export type RoomState = {id:string; inviteHash:string; languages:[VoiceLanguage,VoiceLanguage]; expiresAt:number; members:Member[]; messages:RoomMessage[]; usedChars:number; usedMessages:number; closed:boolean; version:number};
+export type RoomState = {id:string; inviteHash:string; mode?:RoomMode; languages:VoiceLanguage[]; expiresAt:number; members:Member[]; messages:RoomMessage[]; usedChars:number; usedMessages:number; closed:boolean; version:number};
 export type RoomStore = {read(id:string):Promise<RoomState|null>; insert(state:RoomState):Promise<boolean>; cas(before:RoomState,next:RoomState):Promise<boolean>};
 type Reply={status:number;body:Record<string,unknown>};
 type Dependencies={store:RoomStore;translate(text:string,source:VoiceLanguage,target:VoiceLanguage):Promise<string>;now?:()=>number};
@@ -16,7 +16,7 @@ const isToken=(value:unknown):value is string=>typeof value==="string"&&/^[A-Za-
 const equal=(a:string,b:string)=>a.length===b.length&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
 const safeName=(v:unknown)=>typeof v==="string"?v.trim().replace(/[\u0000-\u001f\u007f]/g,"").slice(0,40):"";
 const nameOf=(member:Member):RoomMember=>({id:member.id,name:member.name,language:member.language,host:member.host});
-const view=(r:RoomState,m:Member):RoomView=>({id:r.id,languages:r.languages,expiresAt:r.expiresAt,members:r.members.map(nameOf),messages:r.messages.filter(x=>x.status==="ready"||x.sender===m.id),usedChars:r.usedChars,usedMessages:r.usedMessages,me:nameOf(m),version:r.version});
+const view=(r:RoomState,m:Member):RoomView=>({id:r.id,mode:r.mode??"pair",languages:r.languages,expiresAt:r.expiresAt,members:r.members.map(nameOf),messages:r.messages.filter(x=>x.status==="ready"||x.sender===m.id),usedChars:r.usedChars,usedMessages:r.usedMessages,me:nameOf(m),version:r.version});
 const next=(r:RoomState,patch:Partial<RoomState>):RoomState=>({...r,...patch,version:r.version+1});
 export async function roomAction(body:any,deps:Dependencies,hostAuthorized=false):Promise<Reply>{
   const now=deps.now??Date.now;
@@ -25,10 +25,14 @@ export async function roomAction(body:any,deps:Dependencies,hostAuthorized=false
   if(action==="create"){
     if(!hostAuthorized)return fail(401,"Enter the private owner access code.");
     const a=body?.source,b=body?.target,l=body?.language,n=safeName(body?.name),duration=body?.duration;
-    if(!isVoiceLanguage(a)||!isVoiceLanguage(b)||a===b||(l!==a&&l!==b)||!n||!ROOM_DURATIONS.includes(duration)||body.consent!==true)return fail(400,"Choose two languages, a name, a duration and confirm consent.");
+    const mode:RoomMode=body?.mode==="multi"?"multi":"pair";
+    if(body?.mode!==undefined&&body.mode!=="pair"&&body.mode!=="multi")return fail(400,"Invalid room mode.");
+    if(!isVoiceLanguage(l)||!n||!ROOM_DURATIONS.includes(duration)||body.consent!==true)return fail(400,"Choose your language, a name, a duration and confirm consent.");
+    if(mode==="pair"&&(!isVoiceLanguage(a)||!isVoiceLanguage(b)||a===b||(l!==a&&l!==b)))return fail(400,"Choose two different room languages.");
+    const languages:VoiceLanguage[]=mode==="multi"?[...languageCodes]:[a,b];
     const token=secret(),invite=secret();
     const member:Member={id:id(),name:n,language:l,host:true,hash:hash(token),lastSent:0};
-    const r:RoomState={id:id(),inviteHash:hash(invite),languages:[a,b],expiresAt:now()+duration*60000,members:[member],messages:[],usedChars:0,usedMessages:0,closed:false,version:1};
+    const r:RoomState={id:id(),inviteHash:hash(invite),mode,languages,expiresAt:now()+duration*60000,members:[member],messages:[],usedChars:0,usedMessages:0,closed:false,version:1};
     if(!await store.insert(r))return fail(503,"Could not create room. Try again.");
     return ok({room:view(r,member),credentials:{id:r.id,token,invite}});
   }
@@ -42,7 +46,7 @@ export async function roomAction(body:any,deps:Dependencies,hostAuthorized=false
       if(member)return ok({room:view(r,member)});
       if(!isToken(body?.invite)||!equal(r.inviteHash,hash(body.invite)))return fail(403,"Invalid invitation link.");
       const n=safeName(body?.name),l=body?.language;
-      if(!n||!r.languages.includes(l)||body.consent!==true)return fail(400,"Choose your name, one of the room languages and confirm consent.");
+      if(!n||!isVoiceLanguage(l)||!r.languages.includes(l)||body.consent!==true)return fail(400,"Choose your name, one of the room languages and confirm consent.");
       if(r.members.length>=ROOM_MAX_MEMBERS)return fail(409,"The room is full (six people).");
       member={id:id(),name:n,language:l,host:false,hash:h,lastSent:0};
       const updated=next(r,{members:[...r.members,member]});
@@ -67,21 +71,35 @@ export async function roomAction(body:any,deps:Dependencies,hostAuthorized=false
     // Reserve the message before invoking DeepL; duplicates never cause another translation.
     const duplicate=r.messages.find(x=>x.id===body.messageId);
     if(duplicate)return duplicate.sender===member.id?ok({room:view(r,member)}):fail(409,"Message ID already used.");
-    if(r.usedMessages>=ROOM_MAX_MESSAGES||r.usedChars+text.length>ROOM_MAX_CHARS)return fail(429,"Room translation budget reached. Ask your host to start a new room.");
+    const targets=roomTargetLanguages(r.mode,r.languages,r.members,member.language);
+    const cost=roomTranslationCost(text,targets);
+    if(r.usedMessages>=ROOM_MAX_MESSAGES||r.usedChars+cost>ROOM_MAX_CHARS)return fail(429,"Room translation budget reached for these languages. Ask your host to start a new room.");
     if(now()-member.lastSent<2500)return fail(429,"Wait a moment before sending another phrase.");
     if(r.messages.some(x=>x.sender===member!.id&&x.status==="pending"&&now()-x.time<30000))return fail(409,"Your previous phrase is still translating.");
-    const message:RoomMessage={id:body.messageId,sender:member.id,name:member.name,source:member.language,target:otherLanguage(member.language,...r.languages),original:text,translated:"",time:now(),status:"pending"};
-    const reserved=next(r,{messages:[...r.messages,message],members:r.members.map(x=>x.id===member!.id?{...x,lastSent:now()}:x),usedChars:r.usedChars+text.length,usedMessages:r.usedMessages+1});
+    const message:RoomMessage={id:body.messageId,sender:member.id,name:member.name,source:member.language,target:r.mode==="multi"?undefined:targets[0],targets,translations:{},original:text,translated:"",time:now(),status:"pending"};
+    const reserved=next(r,{messages:[...r.messages,message],members:r.members.map(x=>x.id===member!.id?{...x,lastSent:now()}:x),usedChars:r.usedChars+cost,usedMessages:r.usedMessages+1});
     if(!await store.cas(r,reserved))continue;
-    let translated="";
-    try{translated=(await deps.translate(text,message.source,message.target)).trim().slice(0,4000);}catch{/* failed reservation remains counted */}
+    // One call for each unique target language. A duplicate member never adds a charge.
+    // Parallel requests avoid serial latency. Failures are isolated; no automatic re-billing.
+    const outcomes=await Promise.all(targets.map(async target=>{
+      try{return {target,translated:(await deps.translate(text,message.source,target)).trim().slice(0,4000)};}
+      catch{return {target,translated:""};}
+    }));
+    const translations:Partial<Record<VoiceLanguage,string>>={};
+    const failedTargets:VoiceLanguage[]=[];
+    for(const result of outcomes){if(result.translated)translations[result.target]=result.translated;else failedTargets.push(result.target);}
+    const translated=message.target?translations[message.target]??"":"";
+    const status=r.mode==="multi"||translated?"ready":"failed";
     for(let finish=0;finish<8;finish++){
       const current=await store.read(roomId);
       if(!current||current.closed||current.expiresAt<=now())return fail(410,"The room ended during translation.");
       const currentMember=current.members.find(x=>equal(x.hash,h));
-      if(!currentMember)return fail(403,"You left the room.");
-      const updated=next(current,{messages:current.messages.map(x=>x.id===message.id?{...x,translated,status:translated?"ready":"failed"}:x)});
-      if(await store.cas(current,updated))return translated?ok({room:view(updated,currentMember)}):{status:502,body:{error:"DeepL could not translate this phrase. Try again.",room:view(updated,currentMember)}};
+      const updated=next(current,{messages:current.messages.map(x=>x.id===message.id?{...x,translated,translations,failedTargets,status}:x)});
+      if(await store.cas(current,updated)){
+        if(!currentMember)return fail(403,"You left the room.");
+        if(status==="failed")return {status:502,body:{error:"DeepL could not translate this phrase. Try again.",room:view(updated,currentMember)}};
+        return ok({room:view(updated,currentMember),...(failedTargets.length?{warning:"Some language translations could not be delivered. Original text remains available."}:{})});
+      }
     }
     return fail(503,"The translation could not be saved. Check your conversation before retrying.");
   }
@@ -93,5 +111,5 @@ export async function inspectInvitation(idValue:unknown,invite:unknown,store:Roo
   const r=await store.read(idValue);
   if(!r||r.closed||r.expiresAt<=now)return fail(410,"This room has ended or expired.");
   if(!equal(r.inviteHash,hash(invite)))return fail(403,"Invalid invitation.");
-  return ok({languages:r.languages,expiresAt:r.expiresAt});
+  return ok({languages:r.languages,expiresAt:r.expiresAt,...(r.mode==="multi"?{mode:"multi"}:{})});
 }
