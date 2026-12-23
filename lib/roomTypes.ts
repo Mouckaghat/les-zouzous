@@ -1,0 +1,10 @@
+import type { VoiceLanguage } from "./voiceLanguages";
+export const ROOM_DURATIONS = [15,30,60] as const;
+export const ROOM_MAX_MEMBERS = 6;
+export const ROOM_MAX_MESSAGES = 150;
+export const ROOM_MAX_CHARS = 20000;
+export const ROOM_MAX_PHRASE = 600;
+export type RoomMember = {id:string; name:string; language:VoiceLanguage; host:boolean};
+export type RoomMessage = {id:string; sender:string; name:string; source:VoiceLanguage; target:VoiceLanguage; original:string; translated:string; time:number; status:"pending"|"ready"|"failed"};
+export type RoomView = {id:string; languages:[VoiceLanguage,VoiceLanguage]; expiresAt:number; members:RoomMember[]; messages:RoomMessage[]; usedChars:number; usedMessages:number; me:RoomMember; version:number};
+export type RoomCredentials = {id:string; token:string; invite?:string};

@@ -1317,6 +1317,7 @@ export default function Page() {
                 <button aria-pressed={communicatorView === "conversation"} className={communicatorView === "conversation" ? "active" : ""} onClick={() => { if (communicatorView !== "conversation") { stopAllVoiceInput(); setCommunicatorView("conversation"); } }}>{uiLang === "de" ? "Gespräch" : "Conversation"}</button>
                 <button aria-pressed={communicatorView === "live"} className={communicatorView === "live" ? "active" : ""} onClick={() => { if (communicatorView !== "live") { stopAllVoiceInput(); setCommunicatorView("live"); } }}>{uiLang === "fr" ? "Écoute en direct" : uiLang === "de" ? "Live-Zuhören" : "Live listening"}</button>
                 <button aria-pressed={communicatorView === "auto"} className={communicatorView === "auto" ? "active" : ""} onClick={() => { if (communicatorView !== "auto") { stopAllVoiceInput(); setCommunicatorView("auto"); } }}>{uiLang === "fr" ? "Interprète" : uiLang === "de" ? "Dolmetscher" : "Interpreter"}</button>
+                <a className="room-nav-link" href="/rooms" onClick={stopAllVoiceInput}>{uiLang === "fr" ? "Salons" : uiLang === "de" ? "Räume" : "Shared rooms"}</a>
               </nav>
               {communicatorView === "live" && <CommunicatorLiveListening />}
               {communicatorView === "auto" && <CommunicatorAutoInterpreter code={voiceCode} setCode={setVoiceCode} />}
