@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import CommunicatorLiveListening from "../components/CommunicatorLiveListening";
+import CommunicatorAutoInterpreter from "../components/CommunicatorAutoInterpreter";
 import { chooseSpeechVoice, readPreferences, savePreferences } from "../components/zouzousPreferences";
 import { useEffect, useRef, useState } from "react";
 import { createWorker } from "tesseract.js";
@@ -496,7 +497,7 @@ export default function Page() {
   const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "manual">("idle");
 
   const [mode, setMode] = useState<Mode>("translator");
-  const [communicatorView, setCommunicatorView] = useState<"conversation" | "live">("conversation");
+  const [communicatorView, setCommunicatorView] = useState<"conversation" | "live" | "auto">("conversation");
   const [warning, setWarning] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -1288,9 +1289,11 @@ export default function Page() {
                 <div className="mode-row">
                   <button className={communicatorView === "conversation" ? "mode-button active" : "mode-button"} onClick={() => { if (communicatorView !== "conversation") { stopAllVoiceInput(); setCommunicatorView("conversation"); } }}>💬 {uiLang === "de" ? "Gespräch" : "Conversation"}</button>
                   <button className={communicatorView === "live" ? "mode-button active" : "mode-button"} onClick={() => { if (communicatorView !== "live") { stopAllVoiceInput(); setCommunicatorView("live"); } }}>🎧 {uiLang === "fr" ? "Écoute en direct" : uiLang === "de" ? "Live-Zuhören" : "Live Listening"}</button>
+                  <button className={communicatorView === "auto" ? "mode-button active" : "mode-button"} onClick={() => { if (communicatorView !== "auto") { stopAllVoiceInput(); setCommunicatorView("auto"); } }}>🎙 {uiLang === "fr" ? "Interprète automatique" : uiLang === "de" ? "Automatischer Dolmetscher" : "Auto Interpreter"}</button>
                 </div>
               </section>
               {communicatorView === "live" && <CommunicatorLiveListening />}
+              {communicatorView === "auto" && <CommunicatorAutoInterpreter />}
               {communicatorView === "conversation" && <>
               <section className="card spacious-card communicator-top-card">
                 <div className="section-badge">{t.communicatorBadge}</div>
