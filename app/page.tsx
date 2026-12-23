@@ -500,8 +500,8 @@ export default function Page() {
   const [singleSourceText, setSingleSourceText] = useState("");
   const [singleTranslatedText, setSingleTranslatedText] = useState("");
 
-  const [convLangA, setConvLangA] = useState("Japanese");
-  const [convLangB, setConvLangB] = useState("English");
+  const [convLangA, setConvLangA] = useState("French");
+  const [convLangB, setConvLangB] = useState("German");
   const [convTextA, setConvTextA] = useState("");
   const [convTextB, setConvTextB] = useState("");
   const [convTranslatedA, setConvTranslatedA] = useState("");
@@ -509,6 +509,7 @@ export default function Page() {
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [commModeA, setCommModeA] = useState<CommInputMode>("type");
   const [commModeB, setCommModeB] = useState<CommInputMode>("type");
+  const [autoSpeakConversation, setAutoSpeakConversation] = useState(true);
 
   const [ocrLang, setOcrLang] = useState("English");
   const [ocrBusy, setOcrBusy] = useState(false);
@@ -521,6 +522,7 @@ export default function Page() {
   const [isListeningA, setIsListeningA] = useState(false);
   const [isListeningB, setIsListeningB] = useState(false);
 
+  const voiceGeneration = useRef(0);
   const recognitionSingleRef = useRef<SpeechRecognition | null>(null);
   const recognitionARef = useRef<SpeechRecognition | null>(null);
   const recognitionBRef = useRef<SpeechRecognition | null>(null);
@@ -609,6 +611,7 @@ export default function Page() {
   }
 
   function clearConversationMode() {
+    stopAllVoiceInput();
     setConvTextA("");
     setConvTextB("");
     setConvTranslatedA("");
@@ -646,16 +649,26 @@ export default function Page() {
   }
 
   function stopRecognition(target: "single" | "a" | "b") {
-    if (target === "single") {
-      recognitionSingleRef.current?.stop();
-      setIsListeningSingle(false);
-    } else if (target === "a") {
-      recognitionARef.current?.stop();
-      setIsListeningA(false);
-    } else {
-      recognitionBRef.current?.stop();
-      setIsListeningB(false);
+    const ref = target === "single" ? recognitionSingleRef : target === "a" ? recognitionARef : recognitionBRef;
+    const current = ref.current;
+    ref.current = null;
+    if (current) {
+      current.onresult = null;
+      current.onerror = null;
+      current.onend = null;
+      try { current.stop(); } catch { /* already stopped */ }
     }
+    if (target === "single") setIsListeningSingle(false);
+    else if (target === "a") setIsListeningA(false);
+    else setIsListeningB(false);
+  }
+
+  function stopAllVoiceInput() {
+    voiceGeneration.current += 1;
+    stopRecognition("single");
+    stopRecognition("a");
+    stopRecognition("b");
+    window.speechSynthesis?.cancel();
   }
 
   function startSpeechInput(
@@ -663,6 +676,8 @@ export default function Page() {
     languageName: string,
     onTranscript: (value: string) => void
   ) {
+    voiceGeneration.current += 1;
+    window.speechSynthesis?.cancel();
     setWarning("");
 
     const SpeechRecognitionClass =
@@ -716,7 +731,11 @@ export default function Page() {
       setCommModeB("speak");
     }
 
-    recognition.start();
+    try { recognition.start(); }
+    catch {
+      stopRecognition(target);
+      setWarning(t.errorSpeech);
+    }
   }
 
   async function handleSingleTranslate() {
@@ -745,6 +764,8 @@ export default function Page() {
   }
 
   async function handleAToB() {
+    stopAllVoiceInput();
+    const voiceToken = voiceGeneration.current;
     setWarning("");
     setConvTranslatedA("");
 
@@ -763,6 +784,7 @@ export default function Page() {
       );
       setConvTranslatedA(translated);
       addToHistory(t.personA, original, translated, convLangB);
+      if (autoSpeakConversation && voiceToken === voiceGeneration.current) speakText(translated, LANGUAGE_CODE_BY_LABEL[convLangB] || "EN");
     } catch (error) {
       setWarning(safeTranslateError(error));
     } finally {
@@ -771,6 +793,8 @@ export default function Page() {
   }
 
   async function handleBToA() {
+    stopAllVoiceInput();
+    const voiceToken = voiceGeneration.current;
     setWarning("");
     setConvTranslatedB("");
 
@@ -789,6 +813,7 @@ export default function Page() {
       );
       setConvTranslatedB(translated);
       addToHistory(t.personB, original, translated, convLangA);
+      if (autoSpeakConversation && voiceToken === voiceGeneration.current) speakText(translated, LANGUAGE_CODE_BY_LABEL[convLangA] || "EN");
     } catch (error) {
       setWarning(safeTranslateError(error));
     } finally {
@@ -1086,19 +1111,19 @@ export default function Page() {
             <div className="mode-row mode-row-large">
               <button
                 className={`mode-button ${mode === "translator" ? "active" : ""}`}
-                onClick={() => setMode("translator")}
+                onClick={() => { if (mode !== "translator") { stopAllVoiceInput(); setMode("translator"); } }}
               >
                 {t.translator}
               </button>
               <button
                 className={`mode-button ${mode === "communicator" ? "active" : ""}`}
-                onClick={() => setMode("communicator")}
+                onClick={() => { if (mode !== "communicator") { stopAllVoiceInput(); setMode("communicator"); } }}
               >
                 {t.communicator}
               </button>
               <button
                 className={`mode-button ${mode === "lili_visual" ? "active" : ""}`}
-                onClick={() => setMode("lili_visual")}
+                onClick={() => { if (mode !== "lili_visual") { stopAllVoiceInput(); setMode("lili_visual"); } }}
               >
                 {t.liliVisual}
               </button>
@@ -1226,8 +1251,8 @@ export default function Page() {
             <>
               <section className="card spacious-card" aria-label="Communicator experience">
                 <div className="mode-row">
-                  <button className={communicatorView === "conversation" ? "mode-button active" : "mode-button"} onClick={() => setCommunicatorView("conversation")}>💬 Conversation</button>
-                  <button className={communicatorView === "live" ? "mode-button active" : "mode-button"} onClick={() => setCommunicatorView("live")}>🎧 Live Listening</button>
+                  <button className={communicatorView === "conversation" ? "mode-button active" : "mode-button"} onClick={() => { if (communicatorView !== "conversation") { stopAllVoiceInput(); setCommunicatorView("conversation"); } }}>💬 {uiLang === "de" ? "Gespräch" : "Conversation"}</button>
+                  <button className={communicatorView === "live" ? "mode-button active" : "mode-button"} onClick={() => { if (communicatorView !== "live") { stopAllVoiceInput(); setCommunicatorView("live"); } }}>🎧 {uiLang === "fr" ? "Écoute en direct" : uiLang === "de" ? "Live-Zuhören" : "Live Listening"}</button>
                 </div>
               </section>
               {communicatorView === "live" && <CommunicatorLiveListening />}
@@ -1243,7 +1268,7 @@ export default function Page() {
                     <select
                       id="conv-lang-a"
                       value={convLangA}
-                      onChange={(e) => setConvLangA(e.target.value)}
+                      onChange={(e) => { stopAllVoiceInput(); setConvLangA(e.target.value); }}
                     >
                       {SOURCE_LANGUAGE_OPTIONS.map((language) => (
                         <option key={language.label} value={language.label}>
@@ -1258,7 +1283,7 @@ export default function Page() {
                     <select
                       id="conv-lang-b"
                       value={convLangB}
-                      onChange={(e) => setConvLangB(e.target.value)}
+                      onChange={(e) => { stopAllVoiceInput(); setConvLangB(e.target.value); }}
                     >
                       {SOURCE_LANGUAGE_OPTIONS.map((language) => (
                         <option key={language.label} value={language.label}>
@@ -1269,10 +1294,15 @@ export default function Page() {
                   </div>
                 </div>
 
+                <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12 }}>
+                  <input type="checkbox" checked={autoSpeakConversation} onChange={e => { setAutoSpeakConversation(e.target.checked); if (!e.target.checked) { voiceGeneration.current += 1; window.speechSynthesis?.cancel(); } }} />
+                  {uiLang === "fr" ? "Lire automatiquement les traductions" : uiLang === "de" ? "Übersetzungen automatisch vorlesen" : "Read translations aloud automatically"}
+                </label>
                 <div className="actions actions-large communicator-top-actions">
                   <button
                     className="secondary-btn wide-btn"
                     onClick={() => {
+                      stopAllVoiceInput();
                       const oldA = convLangA;
                       const oldB = convLangB;
                       setConvLangA(oldB);
