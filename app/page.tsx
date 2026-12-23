@@ -3,12 +3,14 @@
 import Image from "next/image";
 import CommunicatorLiveListening from "../components/CommunicatorLiveListening";
 import CommunicatorAutoInterpreter from "../components/CommunicatorAutoInterpreter";
+import VoiceUsageDashboard from "../components/VoiceUsageDashboard";
+import ZouzousAcademy from "../components/ZouzousAcademy";
 import { chooseSpeechVoice, readPreferences, savePreferences } from "../components/zouzousPreferences";
 import { useEffect, useRef, useState } from "react";
 import { createWorker } from "tesseract.js";
 
 type UiLang = "en" | "fr" | "de";
-type Mode = "translator" | "communicator" | "lili_visual";
+type Mode = "translator" | "communicator" | "lili_visual" | "academy" | "usage";
 type LanguageCode =
   | "auto"
   | "JA"
@@ -19,7 +21,8 @@ type LanguageCode =
   | "EN"
   | "FR"
   | "DE"
-  | "IT";
+  | "IT"
+  | "ES";
 
 type CommInputMode = "type" | "speak" | "photo";
 
@@ -45,7 +48,8 @@ const SOURCE_LANGUAGE_OPTIONS: LanguageOption[] = [
   { label: "English", code: "EN" },
   { label: "French", code: "FR" },
   { label: "German", code: "DE" },
-  { label: "Italian", code: "IT" }
+  { label: "Italian", code: "IT" },
+  { label: "Spanish", code: "ES" }
 ];
 
 const TARGET_LANGUAGE_OPTIONS: LanguageOption[] = SOURCE_LANGUAGE_OPTIONS.filter(
@@ -416,6 +420,8 @@ function mapSpeechLang(langCode: LanguageCode) {
       return "de-DE";
     case "IT":
       return "it-IT";
+    case "ES":
+      return "es-ES";
     default:
       return "en-US";
   }
@@ -441,6 +447,8 @@ function mapOcrLang(code: LanguageCode) {
       return "deu";
     case "IT":
       return "ita";
+    case "ES":
+      return "spa";
     default:
       return "eng";
   }
@@ -497,6 +505,8 @@ export default function Page() {
   const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "manual">("idle");
 
   const [mode, setMode] = useState<Mode>("translator");
+  // Private access code exists only in page memory, never preferences or local storage.
+  const [voiceCode,setVoiceCode] = useState("");
   const [communicatorView, setCommunicatorView] = useState<"conversation" | "live" | "auto">("conversation");
   const [warning, setWarning] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1163,8 +1173,13 @@ export default function Page() {
               >
                 {t.liliVisual}
               </button>
+              <button className={`mode-button ${mode === "academy" ? "active" : ""}`} onClick={() => { if (mode !== "academy") { stopAllVoiceInput(); setMode("academy"); } }}>🎓 {uiLang==="fr"?"Académie":uiLang==="de"?"Akademie":"Academy"}</button>
+              <button className={`mode-button ${mode === "usage" ? "active" : ""}`} onClick={() => { if (mode !== "usage") { stopAllVoiceInput(); setMode("usage"); } }}>📊 {uiLang==="fr"?"Utilisation":uiLang==="de"?"Verbrauch":"Usage"}</button>
             </div>
           </section>
+
+          {mode === "academy" && <ZouzousAcademy code={voiceCode} setCode={setVoiceCode} />}
+          {mode === "usage" && <VoiceUsageDashboard code={voiceCode} setCode={setVoiceCode} />}
 
           {mode === "translator" && (
             <section className="card spacious-card">
@@ -1293,7 +1308,7 @@ export default function Page() {
                 </div>
               </section>
               {communicatorView === "live" && <CommunicatorLiveListening />}
-              {communicatorView === "auto" && <CommunicatorAutoInterpreter />}
+              {communicatorView === "auto" && <CommunicatorAutoInterpreter code={voiceCode} setCode={setVoiceCode} />}
               {communicatorView === "conversation" && <>
               <section className="card spacious-card communicator-top-card">
                 <div className="section-badge">{t.communicatorBadge}</div>

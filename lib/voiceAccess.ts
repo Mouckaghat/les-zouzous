@@ -19,6 +19,9 @@ export function authorizeVoice(req: NextRequest, supplied: unknown): NextRespons
   if (!timingSafeEqual(digest(code), digest(supplied))) return voiceJson({ error: "Incorrect Voice access code." }, 401);
   return null;
 }
+export async function deeplVoiceUsage() {
+  return fetch("https://api.deepl.com/v2/usage", { method: "GET", cache: "no-store", signal: AbortSignal.timeout(15000), headers: { Authorization: `DeepL-Auth-Key ${process.env.DEEPL_VOICE_API_KEY!}` } });
+}
 export async function deeplVoiceFetch(path: string, body: unknown) {
   return fetch(`https://api.deepl.com${path}`, {
     method: "POST", cache: "no-store", signal: AbortSignal.timeout(15000),

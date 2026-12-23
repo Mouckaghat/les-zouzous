@@ -1,6 +1,8 @@
 import { NextRequest } from "next/server";
 import { authorizeVoice, deeplVoiceFetch, upstreamError, voiceConfigured, voiceJson } from "../../../../lib/voiceAccess";
 
+import { isVoiceLanguage, VOICE_LANGUAGES } from "../../../../lib/voiceLanguages";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export function GET() { return voiceJson({ configured: voiceConfigured() }); }
@@ -9,10 +11,13 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const denied = authorizeVoice(req, body?.accessCode);
     if (denied) return denied;
+    // Older cached clients use fr-de/de-fr; keep those valid during upgrades.
     const mode = body?.mode;
-    if (mode !== "auto" && mode !== "fr-de" && mode !== "de-fr") return voiceJson({ error: "Unsupported Voice mode." }, 400);
-    const source = mode === "fr-de" ? "fr" : "de";
-    const target = source === "fr" ? "de" : "fr";
+    if (!["auto", "direct", "fr-de", "de-fr"].includes(mode)) return voiceJson({ error: "Unsupported Voice mode." }, 400);
+    const source = mode === "fr-de" ? "fr" : mode === "de-fr" ? "de" : body.source ?? "fr";
+    const targetCode = mode === "fr-de" ? "de" : mode === "de-fr" ? "fr" : body.target ?? "de";
+    if (!isVoiceLanguage(source) || !isVoiceLanguage(targetCode) || source === targetCode) return voiceJson({ error: "Choose two different supported languages." }, 400);
+    const target = VOICE_LANGUAGES[targetCode].voiceTarget;
     const params = mode === "auto" ? {
       source_media_content_type: "audio/pcm;encoding=s16le;rate=16000",
       source_language_mode: "auto", message_format: "json",

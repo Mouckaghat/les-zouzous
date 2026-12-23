@@ -649,3 +649,17 @@ pre.document-preview {
     gap: 10px;
   }
 }
+
+/* Usage & Academy */
+.zouzous-input, input[type="password"] { width:100%; padding:14px 16px; border:1px solid rgba(255,255,255,.13); border-radius:12px; background:#0d151c; color:inherit; font:inherit; }
+.zouzous-metric-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin:18px 0; }
+.zouzous-metric { border:1px solid rgba(105,170,219,.25); border-radius:16px; padding:16px; background:rgba(14,40,57,.5); min-width:0; }
+.zouzous-metric-head,.zouzous-status-line {display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;}
+.zouzous-amount {font-size:clamp(1.3rem,2.6vw,1.9rem);font-weight:750;overflow-wrap:anywhere;margin-top:11px;}
+.zouzous-bar {height:10px;border-radius:30px;background:rgba(255,255,255,.1);overflow:hidden;margin:12px 0;}.zouzous-bar div{height:100%;border-radius:30px;transition:width .25s ease;}
+.zouzous-status-line{font-size:.85rem;color:var(--text-soft);margin-top:15px;}
+.zouzous-legend {display:flex;gap:12px;flex-wrap:wrap;font-size:.8rem;color:var(--text-soft);margin-top:8px}.zouzous-legend span{display:flex;align-items:center;gap:6px}.zouzous-legend i {width:9px;height:9px;border-radius:50%;display:inline-block;}
+.zouzous-study-shell {display:grid;grid-template-columns: minmax(0,1.1fr) minmax(0,.9fr);gap:18px;margin-top:16px;}
+.zouzous-study-panel {border:1px solid rgba(105,170,219,.22);border-radius:16px;padding:18px;min-width:0;background:rgba(9,31,47,.48);}
+.zouzous-study-panel h3{margin:0 0 12px;font-size:1.18rem;}.zouzous-study-word{font-size:clamp(1.35rem,3vw,2.1rem);font-weight:750;overflow-wrap:anywhere;white-space:pre-wrap;}.zouzous-vocab-row{padding:12px 0;border-bottom:1px solid rgba(255,255,255,.11);overflow-wrap:anywhere;}.zouzous-study-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;}.zouzous-faint{color:var(--text-soft);font-size:.85rem;}
+@media(max-width:760px){.zouzous-study-shell,.zouzous-metric-grid{grid-template-columns:1fr;}.zouzous-study-panel{padding:14px;}}

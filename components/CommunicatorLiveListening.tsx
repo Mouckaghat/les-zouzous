@@ -6,7 +6,7 @@ import { chooseSpeechVoice, readPreferences, savePreferences } from "./zouzousPr
 const LANGUAGES = [
   ["French", "FR", "fr-FR"], ["German", "DE", "de-DE"], ["English", "EN", "en-US"],
   ["Russian", "RU", "ru-RU"], ["Korean", "KO", "ko-KR"], ["Japanese", "JA", "ja-JP"],
-  ["Chinese", "ZH", "zh-CN"], ["Swedish", "SV", "sv-SE"]
+  ["Chinese", "ZH", "zh-CN"], ["Swedish", "SV", "sv-SE"], ["Spanish", "ES", "es-ES"]
 ] as const;
 
 type Phase = "idle" | "starting" | "listening" | "translating" | "speaking";
@@ -94,7 +94,8 @@ const VOICE_TEST: Record<string, string> = {
   Korean: "안녕하세요. 음성 테스트입니다.",
   Japanese: "こんにちは。音声テストです。",
   Chinese: "你好，这是语音测试。",
-  Swedish: "Hej, det här är ett rösttest."
+  Swedish: "Hej, det här är ett rösttest.",
+  Spanish: "Hola, esta es una prueba de voz."
 };
 
 export default function CommunicatorLiveListening() {
@@ -454,3 +455,4 @@ export default function CommunicatorLiveListening() {
     </section>
   );
 }
+
