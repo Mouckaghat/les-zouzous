@@ -21,12 +21,14 @@ async function networkFirstDocument(request, url) {
     // API, query-string or error responses.
     if (fresh.ok && !fresh.redirected && url.pathname === "/" && !url.search &&
         (fresh.headers.get("content-type") || "").includes("text/html")) {
-      const cache = await caches.open(CACHE_NAME);
-      await cache.put(request, fresh.clone()).catch(() => {});
+      try {
+        const cache = await caches.open(CACHE_NAME);
+        await cache.put(request, fresh.clone());
+      } catch { /* network response must still be served if cache storage is unavailable */ }
     }
     return fresh;
   } catch {
-    const offline = await caches.match(request, { cacheName: CACHE_NAME });
+    const offline = await caches.match(request, { cacheName: CACHE_NAME }).catch(() => undefined);
     return offline || new Response("Les Zouzous is offline. Connect to the internet and refresh.", {
       status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" }
     });
@@ -34,11 +36,11 @@ async function networkFirstDocument(request, url) {
 }
 
 async function cacheStaticAsset(request) {
-  const cache = await caches.open(CACHE_NAME);
-  const cached = await cache.match(request);
+  const cache = await caches.open(CACHE_NAME).catch(() => null);
+  const cached = await cache?.match(request).catch(() => undefined);
   if (cached) return cached;
   const response = await fetch(request);
-  if (response.ok && !response.redirected) await cache.put(request, response.clone()).catch(() => {});
+  if (cache && response.ok && !response.redirected) await cache.put(request, response.clone()).catch(() => {});
   return response;
 }
 
