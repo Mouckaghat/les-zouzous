@@ -2,7 +2,7 @@
 export type Preferences = {
   uiLang: "en" | "fr" | "de" | null;
   mode: "translator" | "communicator" | "lili_visual";
-  communicatorView: "conversation" | "live";
+  communicatorView: "conversation" | "live" | "auto";
   conversationSource: string;
   conversationTarget: string;
   conversationVoice: boolean;
@@ -27,7 +27,7 @@ export function sanitizePreferences(input: unknown): Preferences {
   const raw = input as Record<string, unknown>;
   if (raw.uiLang === "en" || raw.uiLang === "fr" || raw.uiLang === "de") result.uiLang = raw.uiLang;
   if (raw.mode === "translator" || raw.mode === "communicator" || raw.mode === "lili_visual") result.mode = raw.mode;
-  if (raw.communicatorView === "conversation" || raw.communicatorView === "live") result.communicatorView = raw.communicatorView;
+  if (raw.communicatorView === "conversation" || raw.communicatorView === "live" || raw.communicatorView === "auto") result.communicatorView = raw.communicatorView;
   for (const field of ["conversationSource", "conversationTarget"] as const) {
     if (typeof raw[field] === "string" && CONVERSATION_LANGUAGES.includes(raw[field])) result[field] = raw[field];
   }
@@ -74,3 +74,4 @@ export function chooseSpeechVoice(voices: SpeechSynthesisVoice[], locale: string
     ?? matching.find(v => normal(v.lang) === normal(locale))
     ?? matching[0];
 }
+
