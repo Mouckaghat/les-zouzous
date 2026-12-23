@@ -2,138 +2,260 @@
 
 import { useEffect, useRef, useState } from "react";
 
-type Provider = "browser" | "azure" | "google" | "openai";
-type RecognitionResult = { results: ArrayLike<ArrayLike<{ transcript: string }>> };
-type Recognition = {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  onresult: ((event: RecognitionResult) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-  start(): void;
-  stop(): void;
-};
-type SpeechWindow = Window & {
-  SpeechRecognition?: new () => Recognition;
-  webkitSpeechRecognition?: new () => Recognition;
-};
-
 const LANGUAGES = [
   ["French", "FR", "fr-FR"], ["German", "DE", "de-DE"], ["English", "EN", "en-US"],
   ["Russian", "RU", "ru-RU"], ["Korean", "KO", "ko-KR"], ["Japanese", "JA", "ja-JP"],
   ["Chinese", "ZH", "zh-CN"], ["Swedish", "SV", "sv-SE"]
 ] as const;
 
+type Phase = "idle" | "starting" | "listening" | "translating" | "speaking";
+type Entry = { id: number; original: string; translated: string; from: string; to: string; locale: string };
+type Session = { close: () => void };
+
+const targetCode = (code: string) => code === "EN" ? "EN-US" : code === "ZH" ? "ZH-HANS" : code;
+
+function playVoice(text: string, locale: string, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (!("speechSynthesis" in window)) return reject(new Error("Speech playback is unavailable on this device."));
+    if (signal?.aborted) return reject(new Error("Stopped"));
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = locale;
+    const voices = window.speechSynthesis.getVoices();
+    const voice = voices.find(v => v.lang.toLowerCase() === locale.toLowerCase())
+      ?? voices.find(v => v.lang.toLowerCase().startsWith(locale.split("-")[0].toLowerCase()));
+    if (voice) utterance.voice = voice;
+    const finish = (error?: Error) => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+      utterance.onend = null;
+      utterance.onerror = null;
+      if (error) reject(error); else resolve();
+    };
+    const abort = () => { finish(new Error("Stopped")); window.speechSynthesis.cancel(); };
+    const timer = window.setTimeout(() => { finish(new Error("Voice playback timed out. Try captions only.")); window.speechSynthesis.cancel(); }, 60000);
+    utterance.onend = () => finish();
+    utterance.onerror = () => finish(new Error("Could not play the translated voice. Check your device's speech settings."));
+    signal?.addEventListener("abort", abort, { once: true });
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utterance);
+  });
+}
+
 export default function CommunicatorLiveListening() {
   const [source, setSource] = useState("French");
   const [target, setTarget] = useState("German");
-  const [provider, setProvider] = useState<Provider>("browser");
   const [active, setActive] = useState(false);
-  const [original, setOriginal] = useState("");
-  const [translated, setTranslated] = useState("");
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [heard, setHeard] = useState("");
+  const [history, setHistory] = useState<Entry[]>([]);
   const [error, setError] = useState("");
-  const [voice, setVoice] = useState(false);
-  const recognition = useRef<Recognition | null>(null);
-  const generation = useRef(0);
+  const [voice, setVoice] = useState(true);
+  const session = useRef<Session | null>(null);
+  const nextId = useRef(0);
 
   function stop() {
-    generation.current += 1;
-    recognition.current?.stop();
-    recognition.current = null;
-    setActive(false);
+    session.current?.close();
+    session.current = null;
     if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+    setActive(false);
+    setPhase("idle");
   }
 
   useEffect(() => () => {
-    generation.current += 1;
-    recognition.current?.stop();
+    session.current?.close();
+    session.current = null;
     if (typeof window !== "undefined") window.speechSynthesis?.cancel();
   }, []);
-
-  async function translate(text: string, token: number) {
-    try {
-      const sourceCode = LANGUAGES.find((item) => item[0] === source)?.[1] ?? "FR";
-      const targetInfo = LANGUAGES.find((item) => item[0] === target) ?? LANGUAGES[1];
-      const response = await fetch("/api/translate", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, source: sourceCode, target: targetInfo[1] })
-      });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || "Translation failed");
-      if (token !== generation.current) return;
-      const result = String(payload.translated ?? "");
-      setTranslated(result);
-      if (voice && result && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(result);
-        utterance.lang = targetInfo[2];
-        window.speechSynthesis.speak(utterance);
-      }
-    } catch (cause) {
-      if (token === generation.current) setError(cause instanceof Error ? cause.message : "Translation failed");
-    }
-  }
 
   function start() {
     stop();
     setError("");
-    if (provider !== "browser") {
-      setError("This premium engine is under evaluation and is not yet connected. Use Browser pilot for now.");
-      return;
+    if (source === target) return setError("Choose two different languages.");
+    // Use the existing shared SpeechRecognition declaration in app/page.tsx.
+    const Recognizer = window.SpeechRecognition ?? window.webkitSpeechRecognition;
+    if (!Recognizer) return setError("Browser speech recognition is unavailable. Open Les Zouzous in Chrome or Edge and allow microphone access.");
+    if (voice && !("speechSynthesis" in window)) return setError("Voice playback is unavailable. Switch off spoken translations for captions only.");
+
+    const from = LANGUAGES.find(item => item[0] === source) ?? LANGUAGES[0];
+    const to = LANGUAGES.find(item => item[0] === target) ?? LANGUAGES[1];
+    const controller = new AbortController();
+    let recognizer: SpeechRecognition | null = null;
+    let restartTimer: number | undefined;
+    let requestTimer: number | undefined;
+    let processing = false;
+    const queue: string[] = [];
+    const current = () => !controller.signal.aborted && session.current === thisSession;
+
+    function releaseRecognizer() {
+      window.clearTimeout(restartTimer);
+      if (!recognizer) return;
+      const instance = recognizer;
+      recognizer = null;
+      instance.onresult = null;
+      instance.onerror = null;
+      instance.onend = null;
+      try { instance.stop(); } catch { /* already stopped */ }
     }
-    const speechWindow = window as SpeechWindow;
-    const SpeechRecognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      setError("Live browser speech recognition is unavailable. Try Chrome or Edge and allow microphone access.");
-      return;
+
+    const thisSession: Session = {
+      close: () => {
+        controller.abort();
+        releaseRecognizer();
+        window.clearTimeout(requestTimer);
+        queue.length = 0;
+      }
+    };
+
+    function fail(message: string) {
+      if (!current()) return;
+      setError(message);
+      stop();
     }
-    const session = generation.current;
-    const recognizer = new SpeechRecognition();
-    recognizer.lang = LANGUAGES.find((item) => item[0] === source)?.[2] ?? "fr-FR";
-    recognizer.continuous = true;
-    recognizer.interimResults = false;
-    recognizer.onresult = (event) => {
-      const last = event.results[event.results.length - 1];
-      const phrase = last?.[0]?.transcript?.trim() ?? "";
-      if (!phrase || session !== generation.current) return;
-      setOriginal(phrase);
-      void translate(phrase, session);
-    };
-    recognizer.onerror = () => {
-      if (session === generation.current) setError("Speech recognition stopped. Check microphone permission and retry.");
-    };
-    recognizer.onend = () => {
-      if (session === generation.current) setActive(false);
-    };
-    recognition.current = recognizer;
-    try { recognizer.start(); setActive(true); }
-    catch { setError("Unable to start speech recognition."); }
+
+    function scheduleRestart() {
+      if (!current() || (voice && processing)) return;
+      window.clearTimeout(restartTimer);
+      restartTimer = window.setTimeout(() => {
+        if (current() && !recognizer && !(voice && processing)) beginRecognition();
+      }, 450);
+    }
+
+    async function drain() {
+      if (processing || !current()) return;
+      processing = true;
+      if (voice) releaseRecognizer(); // Do not transcribe our own synthesized voice.
+      try {
+        while (queue.length && current()) {
+          const phrase = queue.shift()!;
+          setPhase("translating");
+          requestTimer = window.setTimeout(() => fail("Translation timed out. Please restart listening."), 20000);
+          const response = await fetch("/api/translate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: phrase, source: from[1], target: targetCode(to[1]) }),
+            signal: controller.signal
+          });
+          const payload = await response.json();
+          window.clearTimeout(requestTimer);
+          if (!current()) return;
+          if (!response.ok || typeof payload.translated !== "string" || !payload.translated.trim()) {
+            throw new Error("Translation service unavailable. Check your connection or try again.");
+          }
+          const translated = payload.translated.trim();
+          const entry: Entry = { id: ++nextId.current, original: phrase, translated, from: from[0], to: to[0], locale: to[2] };
+          setHistory(items => [...items, entry].slice(-40));
+          if (voice) {
+            setPhase("speaking");
+            await playVoice(translated, to[2], controller.signal);
+          }
+        }
+      } catch (cause) {
+        fail(cause instanceof Error ? cause.message : "Translation failed.");
+      } finally {
+        window.clearTimeout(requestTimer);
+        processing = false;
+        if (current()) {
+          setPhase("listening");
+          if (!recognizer) scheduleRestart();
+        }
+      }
+    }
+
+    function beginRecognition() {
+      if (!current() || !Recognizer) return;
+      const instance = new Recognizer();
+      recognizer = instance;
+      instance.lang = from[2];
+      instance.continuous = true;
+      instance.interimResults = false;
+      instance.maxAlternatives = 1;
+      let seen = 0;
+      instance.onresult = event => {
+        if (!current() || recognizer !== instance) return;
+        const phrases: string[] = [];
+        for (let i = seen; i < event.results.length; i++) {
+          const phrase = event.results[i]?.[0]?.transcript?.trim();
+          if (phrase) phrases.push(phrase);
+        }
+        seen = event.results.length;
+        if (!phrases.length) return;
+        if (queue.length + phrases.length > 20) return fail("Translation cannot keep up. Pause and restart listening.");
+        setHeard(phrases.join(" "));
+        queue.push(...phrases);
+        void drain();
+      };
+      instance.onerror = event => {
+        if (!current() || recognizer !== instance) return;
+        if (event.error === "no-speech") return; // Natural timeout; onend resumes the session.
+        if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+          fail("Microphone permission or speech service access was denied. Check browser settings.");
+        } else {
+          fail("Speech recognition stopped: " + event.error + ". Check your connection and try again.");
+        }
+      };
+      instance.onend = () => {
+        if (!current() || recognizer !== instance) return;
+        recognizer = null;
+        scheduleRestart();
+      };
+      try {
+        instance.start();
+        setPhase("listening");
+      } catch {
+        fail("Unable to start speech recognition. Wait a moment and retry.");
+      }
+    }
+
+    session.current = thisSession;
+    setActive(true);
+    setPhase("starting");
+    setHeard("");
+    beginRecognition();
   }
+
+  function swap() {
+    stop();
+    setSource(target);
+    setTarget(source);
+    setHeard("");
+    setError("");
+  }
+
+  const latest = history[history.length - 1];
+  const status = { idle: "Microphone is off", starting: "Starting microphone…", listening: "Listening for speech…", translating: "Translating…", speaking: "Playing translation · microphone paused" }[phase];
 
   return (
     <section className="card spacious-card" aria-label="Communicator live listening">
-      <div className="section-badge">LIVE LISTENING · PILOT</div>
-      <div className="section-title large-title">Follow a conversation as it happens</div>
-      <p className="section-note">Explicit microphone permission required. This browser pilot sends recognised text to the existing translation service. No audio is saved by this component; browser speech services may process audio externally.</p>
+      <div className="section-badge">LIVE LISTENING</div>
+      <div className="section-title large-title">Follow a conversation</div>
+      <p className="section-note">Choose the spoken language and translation language. Switch direction when the other person speaks. This browser-based pilot translates completed phrases, not overlapping speech. Speech services may process audio externally; all captions here are temporary.</p>
       <div className="grid-2 form-top-gap">
-        <div><label htmlFor="live-source">Spoken language</label><select id="live-source" value={source} disabled={active} onChange={(event) => setSource(event.target.value)}>{LANGUAGES.map((lang) => <option key={lang[1]}>{lang[0]}</option>)}</select></div>
-        <div><label htmlFor="live-target">Translate into</label><select id="live-target" value={target} disabled={active} onChange={(event) => setTarget(event.target.value)}>{LANGUAGES.map((lang) => <option key={lang[1]}>{lang[0]}</option>)}</select></div>
+        <div><label htmlFor="live-source">Spoken language</label><select id="live-source" value={source} disabled={active} onChange={event => setSource(event.target.value)}>{LANGUAGES.map(lang => <option key={lang[1]}>{lang[0]}</option>)}</select></div>
+        <div><label htmlFor="live-target">Translate into</label><select id="live-target" value={target} disabled={active} onChange={event => setTarget(event.target.value)}>{LANGUAGES.map(lang => <option key={lang[1]}>{lang[0]}</option>)}</select></div>
       </div>
-      <div className="form-top-gap"><label htmlFor="live-provider">Speech engine</label><select id="live-provider" value={provider} disabled={active} onChange={(event) => setProvider(event.target.value as Provider)}>
-        <option value="browser">Browser recognition · pilot</option><option value="azure">Microsoft Azure · pending integration</option><option value="google">Google Cloud · pending integration</option><option value="openai">OpenAI · pending integration</option>
-      </select></div>
-      <label style={{display:"flex",gap:8,alignItems:"center",marginTop:12}}><input type="checkbox" checked={voice} onChange={(event) => setVoice(event.target.checked)}/> Read translations aloud</label>
+      <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12 }}><input type="checkbox" checked={voice} disabled={active} onChange={event => setVoice(event.target.checked)} /> Read translations aloud</label>
+      <p className="section-note">For voice mode, wait until the spoken translation finishes before continuing. For uninterrupted captions, switch voice off before starting.</p>
       <div className="actions actions-large form-top-gap">
-        <button onClick={active ? stop : start}>{active ? "■ Stop listening" : "🎤 Start listening"}</button>
-        <button className="secondary-btn" onClick={() => {stop();setOriginal("");setTranslated("");setError("");}}>Clear</button>
+        <button className="primary-btn" disabled={!active && source === target} onClick={active ? stop : start}>{active ? "■ Stop listening" : "🎤 Start listening"}</button>
+        <button className="secondary-btn" onClick={swap}>⇄ Swap direction{active ? " (stop)" : ""}</button>
+        <button className="secondary-btn" onClick={() => { stop(); setHistory([]); setHeard(""); setError(""); }}>Clear</button>
       </div>
-      <p role="status">{active ? "Microphone listening is active" : "Microphone is off"}</p>
-      {error && <p role="alert" style={{color:"#b45309"}}>{error}</p>}
+      <p role="status" style={{ fontWeight: 600 }}>{status}</p>
+      {error && <p role="alert" style={{ color: "#b45309" }}>{error}</p>}
       <div className="grid-2 form-top-gap">
-        <div><strong>Original</strong><p aria-live="polite">{original || "Waiting for speech…"}</p></div>
-        <div><strong>Translation</strong><p aria-live="polite">{translated || "Translation appears here…"}</p></div>
+        <div><strong>Original · {source}</strong><p aria-live="polite">{heard || "Waiting for speech…"}</p></div>
+        <div><strong>Latest translation</strong><p aria-live="polite">{latest ? latest.to + ": " + latest.translated : "Translation appears here…"}</p></div>
       </div>
+      {history.length > 0 && <div className="form-top-gap">
+        <strong>Session history · last 40 phrases</strong>
+        <div style={{ maxHeight: 320, overflowY: "auto", marginTop: 8 }}>
+          {[...history].reverse().map(entry => <div className="result" key={entry.id} style={{ marginBottom: 8 }}>
+            <small>{entry.from} → {entry.to}</small>
+            <p>{entry.original}</p><p><strong>{entry.translated}</strong></p>
+            <button className="secondary-btn" disabled={active} onClick={() => { setError(""); void playVoice(entry.translated, entry.locale).catch(cause => setError(cause.message)); }}>🔊 Replay</button>
+          </div>)}
+        </div>
+      </div>}
     </section>
   );
 }
