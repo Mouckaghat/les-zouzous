@@ -39,3 +39,7 @@ test("Interpreter preserves private code, two-way/direct mode, consent and langu
   for (const marker of ['id="auto-src"', 'id="auto-dst"', 'id="voice-access"', 'type="password"', 'id="auto-interpreter-mode"', "Direct DeepL voice", "Everyone agrees", "Start interpreter", "aurora-orbit"]) assert(html.includes(marker), marker);
   assert(!html.includes("Preview listening"));
 });
+test("Interpreter adds selectable session duration, two-person/family setting and independent voice controls", () => {
+  const html = renderToStaticMarkup(h(Interpreter, { code:"", setCode:()=>{} }));
+  for(const marker of ['id="interpreter-duration"',"2 hours",'id="interpreter-room"',"Family table","Interpreter voice settings",'id="interpreter-voice-fr"','id="interpreter-voice-de"',"Test French voice","Test German voice","Speaking speed","3 minutes"])assert(html.includes(marker),marker);
+});

@@ -808,3 +808,11 @@ body:has(.page-aurora), html:has(.page-aurora) { background: #080e16; }
   .aurora-stations .station-tab { min-height:40px; }
 }
 @media(prefers-reduced-motion:reduce){.aurora-orbit *{animation:none!important;}.page-aurora button{transition:none;}}
+
+/* Action 017: small, unobtrusive session feedback; no changes to the Aurora layout. */
+.aurora-session-meter { max-width: 540px; margin: 10px auto 18px; color: #a9c5d9; font-size: 11px; }
+.aurora-session-meter-label { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 7px; }
+.aurora-session-track { height: 4px; background: #233748; border-radius: 5px; overflow: hidden; margin: 8px 0; }
+.aurora-session-track>div { height: 100%; background: linear-gradient(110deg,#49b3fb,#65e1d3); border-radius: 5px; transition: width .25s ease; }
+.aurora-session-meter small { color: #a9b9ca; font-size: 11px; }
+.aurora-panel input[type="range"] { width: min(100%, 300px); accent-color: #65dfd2; }

@@ -29,6 +29,12 @@ export async function deeplVoiceFetch(path: string, body: unknown) {
     body: JSON.stringify(body),
   });
 }
+export async function deeplVoiceReconnect(token: string) {
+  const url = new URL("https://api.deepl.com/v3/voice/realtime");
+  url.searchParams.set("token", token);
+  return fetch(url, { method: "GET", cache: "no-store", signal: AbortSignal.timeout(12000),
+    headers: { Authorization: `DeepL-Auth-Key ${process.env.DEEPL_VOICE_API_KEY!}` } });
+}
 export function upstreamError(status: number) {
   const error = status === 401 || status === 403 ? "DeepL rejected the Voice request. Check API key entitlement and requested mode." : status === 456 ? "DeepL usage limit reached. Contact the owner." : status === 429 ? "DeepL is busy or rate limited. Try again shortly." : "DeepL Voice request failed. Try again later.";
   return voiceJson({ error }, status >= 400 && status < 500 ? status : 502);
