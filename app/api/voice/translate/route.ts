@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { authorizeVoice, deeplVoiceFetch, upstreamError, voiceJson } from "../../../../lib/voiceAccess";
+import { isVoiceLanguage, VOICE_LANGUAGES } from "../../../../lib/voiceLanguages";
 export const runtime = "nodejs";
 export async function POST(req: NextRequest) {
   try {
@@ -8,8 +9,9 @@ export async function POST(req: NextRequest) {
     if (denied) return denied;
     const text = typeof body?.text === "string" ? body.text.trim() : "";
     const from = body?.source;
-    if (!text || text.length > 3000 || (from !== "fr" && from !== "de")) return voiceJson({ error: "Invalid French/German phrase." }, 400);
-    const response = await deeplVoiceFetch("/v2/translate", { text: [text], source_lang: from.toUpperCase(), target_lang: from === "fr" ? "DE" : "FR" });
+    const target = body?.target ?? (from === "fr" ? "de" : from === "de" ? "fr" : undefined);
+    if (!text || text.length > 3000 || !isVoiceLanguage(from) || !isVoiceLanguage(target) || from === target) return voiceJson({ error: "Choose two different supported languages and enter a phrase (max 3000 characters)." }, 400);
+    const response = await deeplVoiceFetch("/v2/translate", { text: [text], source_lang: from.toUpperCase(), target_lang: VOICE_LANGUAGES[target].textTarget });
     if (!response.ok) return upstreamError(response.status);
     const data = await response.json();
     const translated = data?.translations?.[0]?.text;

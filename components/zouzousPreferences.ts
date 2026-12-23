@@ -1,7 +1,10 @@
+import { isVoiceLanguage, type VoiceLanguage } from "../lib/voiceLanguages";
 // Device-local settings only. Never store transcripts, recordings or credentials.
 export type Preferences = {
   uiLang: "en" | "fr" | "de" | null;
-  mode: "translator" | "communicator" | "lili_visual";
+  mode: "translator" | "communicator" | "lili_visual" | "academy" | "usage";
+  autoSource: VoiceLanguage;
+  autoTarget: VoiceLanguage;
   communicatorView: "conversation" | "live" | "auto";
   conversationSource: string;
   conversationTarget: string;
@@ -12,11 +15,12 @@ export type Preferences = {
   voices: Record<string, string>;
 };
 const KEY = "les-zouzous.preferences.v1";
-const LIVE_LANGUAGES = ["French", "German", "English", "Russian", "Korean", "Japanese", "Chinese", "Swedish"];
+const LIVE_LANGUAGES = ["French", "German", "English", "Russian", "Korean", "Japanese", "Chinese", "Swedish", "Spanish"];
 const CONVERSATION_LANGUAGES = [...LIVE_LANGUAGES, "Italian", "Auto-detect"];
-const VOICE_LOCALES = ["fr-FR", "de-DE", "en-US", "ru-RU", "ko-KR", "ja-JP", "zh-CN", "sv-SE", "it-IT"];
+const VOICE_LOCALES = ["fr-FR", "de-DE", "en-US", "ru-RU", "ko-KR", "ja-JP", "zh-CN", "sv-SE", "it-IT", "es-ES"];
 const defaults = (): Preferences => ({
   uiLang: null, mode: "translator", communicatorView: "conversation",
+  autoSource:"fr", autoTarget:"de",
   conversationSource: "French", conversationTarget: "German", conversationVoice: true,
   liveSource: "French", liveTarget: "German", liveVoice: true, voices: {}
 });
@@ -26,7 +30,8 @@ export function sanitizePreferences(input: unknown): Preferences {
   if (!input || typeof input !== "object" || Array.isArray(input)) return result;
   const raw = input as Record<string, unknown>;
   if (raw.uiLang === "en" || raw.uiLang === "fr" || raw.uiLang === "de") result.uiLang = raw.uiLang;
-  if (raw.mode === "translator" || raw.mode === "communicator" || raw.mode === "lili_visual") result.mode = raw.mode;
+  if (raw.mode === "translator" || raw.mode === "communicator" || raw.mode === "lili_visual" || raw.mode === "academy" || raw.mode === "usage") result.mode = raw.mode;
+  if (isVoiceLanguage(raw.autoSource) && isVoiceLanguage(raw.autoTarget) && raw.autoSource!==raw.autoTarget) {result.autoSource=raw.autoSource;result.autoTarget=raw.autoTarget;}
   if (raw.communicatorView === "conversation" || raw.communicatorView === "live" || raw.communicatorView === "auto") result.communicatorView = raw.communicatorView;
   for (const field of ["conversationSource", "conversationTarget"] as const) {
     if (typeof raw[field] === "string" && CONVERSATION_LANGUAGES.includes(raw[field])) result[field] = raw[field];
