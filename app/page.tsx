@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import CommunicatorLiveListening from "../components/CommunicatorLiveListening";
+import { chooseSpeechVoice, readPreferences, savePreferences } from "../components/zouzousPreferences";
 import { useEffect, useRef, useState } from "react";
 import { createWorker } from "tesseract.js";
 
@@ -449,6 +450,9 @@ function speakText(text: string, langCode: LanguageCode) {
 
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = mapSpeechLang(langCode);
+  const preferred = readPreferences().voices[utterance.lang];
+  const selectedVoice = chooseSpeechVoice(window.speechSynthesis.getVoices(), utterance.lang, preferred);
+  if (selectedVoice) utterance.voice = selectedVoice;
   window.speechSynthesis.cancel();
   window.speechSynthesis.speak(utterance);
 }
@@ -489,6 +493,7 @@ export default function Page() {
 
   const [uiLang, setUiLang] = useState<UiLang | null>(null);
   const [showLanguagePicker, setShowLanguagePicker] = useState(false);
+  const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "manual">("idle");
 
   const [mode, setMode] = useState<Mode>("translator");
   const [communicatorView, setCommunicatorView] = useState<"conversation" | "live">("conversation");
@@ -537,11 +542,23 @@ export default function Page() {
   const t = UI[uiLang ?? "en"];
 
   useEffect(() => {
+    const saved = readPreferences();
+    setUiLang(saved.uiLang);
+    setShowLanguagePicker(!saved.uiLang);
+    setMode(saved.mode);
+    setCommunicatorView(saved.communicatorView);
+    setConvLangA(saved.conversationSource);
+    setConvLangB(saved.conversationTarget);
+    setAutoSpeakConversation(saved.conversationVoice);
     setMounted(true);
     setSupportsSpeech(
       Boolean(window.SpeechRecognition || window.webkitSpeechRecognition)
     );
   }, []);
+
+  useEffect(() => {
+    if (mounted) savePreferences({ uiLang, mode, communicatorView, conversationSource: convLangA, conversationTarget: convLangB, conversationVoice: autoSpeakConversation });
+  }, [mounted, uiLang, mode, communicatorView, convLangA, convLangB, autoSpeakConversation]);
 
   useEffect(() => {
     return () => {
@@ -1016,6 +1033,19 @@ export default function Page() {
     popup.print();
   }
 
+  async function shareLesZouzous() {
+    const url = "https://les-zouzous.vercel.app/";
+    setShareStatus("idle");
+    if (navigator.share) {
+      try { await navigator.share({ title: "Les Zouzous", url }); return; }
+      catch (error) { if (error instanceof DOMException && error.name === "AbortError") return; }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setShareStatus("copied");
+    } catch { setShareStatus("manual"); }
+  }
+
   function chooseLanguage(lang: UiLang) {
     setUiLang(lang);
     setShowLanguagePicker(false);
@@ -1089,6 +1119,11 @@ export default function Page() {
             <h1 className="hero-title">{t.appTitle}</h1>
             <p className="hero-blue-line">{t.appBlueLine}</p>
             <p className="hero-subtitle">{t.appSubtitle}</p>
+            <div className="actions" style={{ justifyContent: "center", marginTop: 12 }}>
+              <button type="button" className="secondary-btn" onClick={shareLesZouzous}>↗ {uiLang === "fr" ? "Partager Les Zouzous" : uiLang === "de" ? "Les Zouzous teilen" : "Share Les Zouzous"}</button>
+            </div>
+            {shareStatus === "copied" && <p role="status" className="section-note">{uiLang === "fr" ? "Lien copié." : uiLang === "de" ? "Link kopiert." : "Link copied."}</p>}
+            {shareStatus === "manual" && <p role="status" className="section-note"><a href="https://les-zouzous.vercel.app/">https://les-zouzous.vercel.app/</a></p>}
 
             {showLanguagePicker && (
               <div className="flag-row compact">
