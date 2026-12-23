@@ -1666,7 +1666,16 @@ export default function Page() {
             </>
           )}
 
-          <footer className="app-footer">{t.footer}</footer>
+          <footer className="app-footer">
+            <div>{t.footer}</div>
+            <div style={{ marginTop: 6, fontSize: "0.78rem", opacity: 0.75 }}>
+              {process.env.NEXT_PUBLIC_BUILD_COMMIT && process.env.NEXT_PUBLIC_BUILD_COMMIT !== "local" ? (
+                <a href={`https://github.com/Mouckaghat/les-zouzous/commit/${process.env.NEXT_PUBLIC_BUILD_COMMIT}`} target="_blank" rel="noreferrer" title={process.env.NEXT_PUBLIC_BUILD_COMMIT} style={{ color: "inherit" }}>
+                  Commit {process.env.NEXT_PUBLIC_BUILD_COMMIT.slice(0, 7)}
+                </a>
+              ) : "Commit unavailable · local build"}
+            </div>
+          </footer>
         </>
       )}
     </main>

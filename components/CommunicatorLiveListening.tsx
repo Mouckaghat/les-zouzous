@@ -14,32 +14,92 @@ type Session = { close: () => void; finish: (after?: () => void) => void };
 
 const targetCode = (code: string) => code === "EN" ? "EN-US" : code === "ZH" ? "ZH-HANS" : code;
 
-function playVoice(text: string, locale: string, signal?: AbortSignal): Promise<void> {
+// Chromium/WebKit may drop an utterance that has no live JS reference.
+let retainedUtterance: SpeechSynthesisUtterance | null = null;
+let cancelCurrentPlayback: (() => void) | null = null;
+
+function playVoice(text: string, locale: string, signal?: AbortSignal, onStart?: () => void, preferredVoice?: string): Promise<void> {
   return new Promise((resolve, reject) => {
     if (!("speechSynthesis" in window)) return reject(new Error("Speech playback is unavailable on this device."));
-    if (signal?.aborted) return reject(new Error("Stopped"));
+    if (signal?.aborted) return reject(new Error("Playback stopped."));
+    const synth = window.speechSynthesis;
+    // Stop only a previous playback; avoid cancelling an idle synthesizer just
+    // before speak(), which can leave some browser implementations silent.
+    cancelCurrentPlayback?.();
+    if (synth.speaking || synth.pending) synth.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = locale;
-    const voices = window.speechSynthesis.getVoices();
-    const voice = voices.find(v => v.lang.toLowerCase() === locale.toLowerCase())
-      ?? voices.find(v => v.lang.toLowerCase().startsWith(locale.split("-")[0].toLowerCase()));
+    utterance.volume = 1;
+    utterance.rate = 1;
+    const matching = synth.getVoices().filter(v => v.lang.toLowerCase().replace(/_/g, "-").split("-")[0] === locale.toLowerCase().split("-")[0]);
+    const voice = matching.find(v => v.voiceURI === preferredVoice)
+      ?? matching.find(v => v.localService && v.lang.toLowerCase().replace(/_/g, "-") === locale.toLowerCase())
+      ?? matching.find(v => v.localService)
+      ?? matching.find(v => v.lang.toLowerCase().replace(/_/g, "-") === locale.toLowerCase())
+      ?? matching[0];
     if (voice) utterance.voice = voice;
-    const finish = (error?: Error) => {
-      clearTimeout(timer);
+    retainedUtterance = utterance;
+    let started = false;
+    let settled = false;
+    let startTimer: number | undefined;
+    let endTimer: number | undefined;
+
+    function finish(error?: Error) {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(startTimer);
+      window.clearTimeout(endTimer);
       signal?.removeEventListener("abort", abort);
+      utterance.onstart = null;
       utterance.onend = null;
       utterance.onerror = null;
+      if (retainedUtterance === utterance) {
+        retainedUtterance = null;
+        cancelCurrentPlayback = null;
+      }
       if (error) reject(error); else resolve();
-    };
-    const abort = () => { finish(new Error("Stopped")); window.speechSynthesis.cancel(); };
-    const timer = window.setTimeout(() => { finish(new Error("Voice playback timed out. Try captions only.")); window.speechSynthesis.cancel(); }, 60000);
-    utterance.onend = () => finish();
-    utterance.onerror = () => finish(new Error("Could not play the translated voice. Check your device's speech settings."));
+    }
+    function abort() {
+      finish(new Error("Playback stopped."));
+      synth.cancel();
+    }
+    cancelCurrentPlayback = abort;
     signal?.addEventListener("abort", abort, { once: true });
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utterance);
+    utterance.onstart = () => {
+      started = true;
+      window.clearTimeout(startTimer);
+      onStart?.();
+    };
+    utterance.onend = () => finish(started ? undefined : new Error("The browser ended playback without starting audio. Try another voice."));
+    utterance.onerror = event => finish(new Error("Voice playback failed (" + event.error + "). Try another installed voice or check browser audio."));
+    // A missing onstart must be visible promptly rather than an apparent dead button.
+    startTimer = window.setTimeout(() => {
+      finish(new Error("Voice did not start. Try another installed voice, check browser audio and macOS sound output, then retry."));
+      synth.cancel();
+    }, 5500);
+    endTimer = window.setTimeout(() => {
+      finish(new Error("Voice playback timed out. Try again."));
+      synth.cancel();
+    }, 60000);
+    try {
+      synth.resume();
+      synth.speak(utterance);
+    } catch {
+      finish(new Error("Unable to start voice playback. Check browser audio and try again."));
+    }
   });
 }
+
+const VOICE_TEST: Record<string, string> = {
+  French: "Bonjour, ceci est un test de la voix.",
+  German: "Guten Tag, dies ist ein Sprachtest.",
+  English: "Hello, this is a voice test.",
+  Russian: "Здравствуйте, это проверка голоса.",
+  Korean: "안녕하세요. 음성 테스트입니다.",
+  Japanese: "こんにちは。音声テストです。",
+  Chinese: "你好，这是语音测试。",
+  Swedish: "Hej, det här är ett rösttest."
+};
 
 export default function CommunicatorLiveListening() {
   const [source, setSource] = useState("French");
@@ -52,10 +112,28 @@ export default function CommunicatorLiveListening() {
   const [history, setHistory] = useState<Entry[]>([]);
   const [error, setError] = useState("");
   const [voice, setVoice] = useState(true);
+  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [voicePreferences, setVoicePreferences] = useState<Record<string, string>>({});
+  const [audioStatus, setAudioStatus] = useState("");
+  const [replaying, setReplaying] = useState<number | null>(null);
+  const [lastAudioEntry, setLastAudioEntry] = useState<number | null>(null);
+  const replayController = useRef<AbortController | null>(null);
   const session = useRef<Session | null>(null);
   const nextId = useRef(0);
 
+  useEffect(() => {
+    if (!("speechSynthesis" in window)) return;
+    const synth = window.speechSynthesis;
+    const update = () => setAvailableVoices(synth.getVoices());
+    update();
+    synth.addEventListener("voiceschanged", update);
+    return () => synth.removeEventListener("voiceschanged", update);
+  }, []);
+
   function stop() {
+    replayController.current?.abort();
+    replayController.current = null;
+    setReplaying(null);
     session.current?.close();
     session.current = null;
     if (typeof window !== "undefined") window.speechSynthesis?.cancel();
@@ -65,6 +143,8 @@ export default function CommunicatorLiveListening() {
   }
 
   useEffect(() => () => {
+    replayController.current?.abort();
+    replayController.current = null;
     session.current?.close();
     session.current = null;
     if (typeof window !== "undefined") window.speechSynthesis?.cancel();
@@ -73,6 +153,8 @@ export default function CommunicatorLiveListening() {
   function start(retryText?: string) {
     stop();
     setError("");
+    setAudioStatus("");
+    setLastAudioEntry(null);
     if (source === target) return setError("Choose two different languages.");
     // Use the existing shared SpeechRecognition declaration in app/page.tsx.
     const Recognizer = window.SpeechRecognition ?? window.webkitSpeechRecognition;
@@ -87,6 +169,7 @@ export default function CommunicatorLiveListening() {
     let requestTimer: number | undefined;
     let processing = false;
     let shouldListen = !retryText;
+    let autoVoice = voice;
     let finishTimer: number | undefined;
     let afterFinish: (() => void) | undefined;
     const queue: string[] = [];
@@ -143,17 +226,17 @@ export default function CommunicatorLiveListening() {
     }
 
     function scheduleRestart() {
-      if (!current() || !shouldListen || (voice && processing)) return;
+      if (!current() || !shouldListen || (autoVoice && processing)) return;
       window.clearTimeout(restartTimer);
       restartTimer = window.setTimeout(() => {
-        if (current() && shouldListen && !recognizer && !(voice && processing)) beginRecognition();
+        if (current() && shouldListen && !recognizer && !(autoVoice && processing)) beginRecognition();
       }, 450);
     }
 
     async function drain() {
       if (processing || !current()) return;
       processing = true;
-      if (voice) releaseRecognizer(); // Do not transcribe our own synthesized voice.
+      if (autoVoice) releaseRecognizer(); // Do not transcribe our own synthesized voice.
       try {
         while (queue.length && current()) {
           const phrase = queue.shift()!;
@@ -177,9 +260,19 @@ export default function CommunicatorLiveListening() {
           const entry: Entry = { id: ++nextId.current, original: phrase, translated, from: from[0], to: to[0], locale: to[2] };
           setLatest(entry);
           setHistory(items => [...items, entry].slice(-40));
-          if (voice) {
+          if (autoVoice) {
             setPhase("speaking");
-            await playVoice(translated, to[2], controller.signal);
+            setAudioStatus("Starting translated voice…");
+            try {
+              await playVoice(translated, to[2], controller.signal, () => { if (current()) setAudioStatus("Playing translated voice…"); }, voicePreferences[to[2]]);
+              if (current()) setAudioStatus("Voice playback completed.");
+            } catch (cause) {
+              if (!current()) return;
+              // Preserve completed translations even when the local audio engine fails.
+              setAudioStatus(cause instanceof Error ? cause.message : "Voice playback failed.");
+              autoVoice = false;
+              setVoice(false);
+            }
           }
         }
       } catch (cause) {
@@ -271,6 +364,35 @@ export default function CommunicatorLiveListening() {
     if (session.current) session.current.finish(apply); else apply();
   }
 
+  function replay(text: string, locale: string, id: number) {
+    if (active) return;
+    if (replaying === id) {
+      replayController.current?.abort();
+      replayController.current = null;
+      setReplaying(null);
+      setAudioStatus("Playback stopped.");
+      return;
+    }
+    replayController.current?.abort();
+    const controller = new AbortController();
+    replayController.current = controller;
+    setReplaying(id);
+    setLastAudioEntry(id);
+    setAudioStatus("Starting voice…");
+    void playVoice(text, locale, controller.signal, () => {
+      if (replayController.current === controller) setAudioStatus("Playing voice…");
+    }, voicePreferences[locale]).then(() => {
+      if (replayController.current === controller) setAudioStatus("Playback completed. If you heard nothing, check your device’s volume and output.");
+    }).catch(cause => {
+      if (replayController.current === controller) setAudioStatus(cause instanceof Error ? cause.message : "Voice playback failed.");
+    }).finally(() => {
+      if (replayController.current === controller) { replayController.current = null; setReplaying(null); }
+    });
+  }
+
+  const targetLocale = (LANGUAGES.find(lang => lang[0] === target) ?? LANGUAGES[1])[2];
+  const targetVoices = availableVoices.filter(v => v.lang.toLowerCase().replace(/_/g, "-").split("-")[0] === targetLocale.toLowerCase().split("-")[0]);
+
   function resetPhrase() {
     setHeard("");
     setLatest(null);
@@ -288,11 +410,16 @@ export default function CommunicatorLiveListening() {
         <div><label htmlFor="live-target">Translate into</label><select id="live-target" value={target} disabled={active} onChange={event => { setTarget(event.target.value); resetPhrase(); }}>{LANGUAGES.map(lang => <option key={lang[1]}>{lang[0]}</option>)}</select></div>
       </div>
       <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12 }}><input type="checkbox" checked={voice} disabled={active} onChange={event => setVoice(event.target.checked)} /> Read translations aloud</label>
+      <div className="grid-2 form-top-gap">
+        <div><label htmlFor="live-voice">Voice for {target}</label><select id="live-voice" value={voicePreferences[targetLocale] ?? ""} disabled={active || replaying !== null} onChange={event => setVoicePreferences(values => ({ ...values, [targetLocale]: event.target.value }))}><option value="">Automatic · prefer device voice</option>{targetVoices.map((v, index) => <option key={v.voiceURI + index} value={v.voiceURI}>{v.name}{v.localService ? " · device" : ""}</option>)}</select></div>
+        <div className="actions"><button className="secondary-btn" disabled={active} onClick={() => replay(VOICE_TEST[target] ?? VOICE_TEST.English, targetLocale, -1)}>{replaying === -1 ? "■ Stop test" : "🔊 Test voice"}</button></div>
+      </div>
+      {audioStatus && <p role="status" style={{ fontWeight: 600 }}>{audioStatus}</p>}
       <p className="section-note">For voice mode, wait until the spoken translation finishes before continuing. Stop or swap direction anytime; captured phrases will finish translating. For uninterrupted captions, switch voice off before starting.</p>
       <div className="actions actions-large form-top-gap">
         <button className="primary-btn" disabled={finishing || (!active && source === target)} onClick={() => active ? session.current?.finish() : start()}>{finishing ? "Finishing…" : active ? "■ Stop listening" : "🎤 Start listening"}</button>
         <button className="secondary-btn" disabled={finishing} onClick={swap}>⇄ Swap direction</button>
-        <button className="secondary-btn" onClick={() => { stop(); setHistory([]); resetPhrase(); }}>Clear</button>
+        <button className="secondary-btn" onClick={() => { stop(); setHistory([]); setAudioStatus(""); setLastAudioEntry(null); resetPhrase(); }}>Clear</button>
         {!active && heard && !latest && source !== target && <button className="secondary-btn" onClick={() => start(heard)}>↻ Translate captured phrase</button>}
       </div>
       <p role="status" style={{ fontWeight: 600 }}>{finishing ? (phase === "speaking" ? "Finishing spoken translation · microphone off" : "Finishing captured phrase…") : status}</p>
@@ -307,7 +434,8 @@ export default function CommunicatorLiveListening() {
           {[...history].reverse().map(entry => <div className="result" key={entry.id} style={{ marginBottom: 8 }}>
             <small>{entry.from} → {entry.to}</small>
             <p>{entry.original}</p><p><strong>{entry.translated}</strong></p>
-            <button className="secondary-btn" disabled={active} onClick={() => { setError(""); void playVoice(entry.translated, entry.locale).catch(cause => setError(cause.message)); }}>🔊 Replay</button>
+            <button className="secondary-btn" disabled={active} onClick={() => replay(entry.translated, entry.locale, entry.id)}>{replaying === entry.id ? "■ Stop audio" : "🔊 Replay"}</button>
+            {lastAudioEntry === entry.id && audioStatus && <p role="status">{audioStatus}</p>}
           </div>)}
         </div>
       </div>}
