@@ -26,7 +26,7 @@ export function AuroraPair({ children, swap, disabled, swapLabel = "Swap directi
 }
 
 export function AuroraOrb({ phase = "idle" }: { phase?: string }) {
-  const moving = ["listening", "speaking", "translating", "connecting", "starting", "finishing"].includes(phase);
+  const moving = ["listening", "speaking", "translating", "connecting", "reconnecting", "starting", "finishing"].includes(phase);
   // The waveform is a state indicator, not a measured microphone-level meter.
   return <div className="aurora-orbit-zone" aria-hidden="true">
     <div className={"aurora-orbit" + (moving ? " aurora-orbit-active" : "")} data-phase={phase}>
