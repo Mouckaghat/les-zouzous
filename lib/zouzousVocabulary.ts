@@ -53,7 +53,7 @@ export function parseTeachingQuestion(text:string):{term:string;meaning:string}|
 const aliases:Record<string,VoiceLanguage>={french:"fr",français:"fr",francais:"fr",german:"de",deutsch:"de",allemand:"de",english:"en",anglais:"en",swedish:"sv",sweden:"sv",suédois:"sv",swedisch:"sv",russian:"ru",russe:"ru",russisch:"ru",japanese:"ja",japonais:"ja",japanisch:"ja",korean:"ko",coréen:"ko",coreen:"ko",koreanisch:"ko",spanish:"es",espagnol:"es",spanisch:"es",chinese:"zh",chinois:"zh",chinesisch:"zh",italian:"it",italien:"it",italienisch:"it"};
 for(const c of languageCodes) aliases[VOICE_LANGUAGES[c].name.toLowerCase()]=c;
 export function parseStudyQuestion(text:string) {
-  const clean=cleanQuestion(text);
+  const clean=cleanQuestion(text).replace(/^do you remember what\s+(.+?)\s+means?[?.!]*$/iu,"what does $1 mean");
   const memory=clean.match(/^(?:what does\s+(.+?)\s+mean|what is\s+(.+?)|que signifie\s+(.+?)|was bedeutet\s+(.+?)|do you remember\s+(.+?)|que veut dire\s+(.+?)|was ist\s+(.+?))\s*[?.!]*$/iu);
   const language=clean.match(/^(?:what is|how do (?:you|i) say|translate|comment (?:dit-on|dire)|wie (?:sagt man|sage ich))\s+(.+?)\s+(?:in|en|auf)\s+(.+?)\s*[?.!]*$/iu);
   if(language){const target=aliases[normalizeTerm(language[2])];if(target)return {phrase:language[1].replace(/^["“«']|["”»']$/gu,"").trim(),target,memoryOnly:false};}

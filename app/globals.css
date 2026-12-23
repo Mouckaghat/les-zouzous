@@ -852,3 +852,32 @@ body:has(.page-aurora), html:has(.page-aurora) { background: #080e16; }
 .zouzous-memory-dot[data-connected="true"]{background:#69dfca;box-shadow:0 0 14px #69dfca70;}
 .zouzous-memory-content{padding:0 18px 16px;border-top:1px solid rgba(105,170,219,.12);}
 .zouzous-memory-content input{width:100%;min-width:0;}
+
+/* Hands-free Academy shares the approved Aurora orb without changing the other products. */
+.academy-voice {
+  --aurora-ink:#f4f8fb;--aurora-muted:#a9bed0;--aurora-mint:#75ebd1;--aurora-blue:#59bcf1;
+  margin-top:16px;border:1px solid #294252;border-radius:18px;
+  background:radial-gradient(ellipse 60% 280px at 50% 37%,#0b3950 0%,#0c2535 49%,transparent 95%),#0c1722;
+  color:var(--aurora-ink);padding:22px;overflow:hidden;
+}
+.academy-voice .aurora-heading {margin-bottom:18px;}
+.academy-voice-modes{display:flex;gap:5px;flex-wrap:wrap;width:max-content;max-width:100%;padding:4px;background:#111e2a;border-radius:10px;margin:0 auto 20px;}
+.academy-voice-modes button{padding:9px 13px;border:0;border-radius:7px;color:#aec3d4;background:transparent;font-size:13px;font-weight:550;}
+.academy-voice-modes button.active{background:#24405a;color:#f4faff;}
+.academy-voice-langs{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:540px;margin:auto;}
+.academy-voice-langs select{width:100%;margin-top:5px;min-height:45px;}
+.academy-voice-code{max-width:540px;margin:12px auto 0;color:#b0c4d6;font-size:12px;}
+.academy-voice-code summary{cursor:pointer;margin-bottom:8px;}
+.academy-voice-code input{width:100%;margin-top:5px;}
+.academy-voice-caption{text-align:center;}
+.academy-voice-caption .aurora-translation{min-height:75px;}
+.academy-voice-meaning{color:#c9dce9;overflow-wrap:anywhere;font-size:16px;}
+.academy-voice-comparison{color:#a8e5d8;font-size:13px;line-height:1.5;}
+.academy-voice-comparison span{display:block;color:#a6bbcd;font-size:11px;}
+.academy-voice-review{text-align:center;margin-top:12px;}
+.academy-voice .primary-btn{background:linear-gradient(110deg,#49b3fb,#65e1d3);color:#071b28;border:0;}
+.academy-voice .secondary-btn{background:#142332;border:1px solid #2a4154;color:#cde1ef;}
+.academy-voice .stop-btn{background:#3d252c;color:#ffced2;border:1px solid #74434d;border-radius:10px;padding:12px 18px;}
+.academy-voice button:disabled{opacity:.5;cursor:not-allowed;}
+.academy-voice button:focus-visible,.academy-voice select:focus-visible,.academy-voice summary:focus-visible{outline:2px solid #b6efff;outline-offset:3px;}
+@media(max-width:530px){.academy-voice{padding:15px 11px}.academy-voice-modes{width:100%;justify-content:center}.academy-voice-modes button{flex:1 1 auto;padding:8px 7px}.academy-voice .aurora-heading h2{font-size:21px}.academy-voice-langs{gap:7px}.academy-voice-langs label{font-size:11px}.academy-voice select{font-size:13px}.academy-voice .aurora-translation{font-size:28px}}
