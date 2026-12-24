@@ -17,6 +17,8 @@ const equal=(a:string,b:string)=>a.length===b.length&&timingSafeEqual(Buffer.fro
 const safeName=(v:unknown)=>typeof v==="string"?v.trim().replace(/[\u0000-\u001f\u007f]/g,"").slice(0,40):"";
 const nameOf=(member:Member):RoomMember=>({id:member.id,name:member.name,language:member.language,host:member.host});
 const view=(r:RoomState,m:Member):RoomView=>({id:r.id,mode:r.mode??"pair",languages:r.languages,expiresAt:r.expiresAt,members:r.members.map(nameOf),messages:r.messages.filter(x=>x.status==="ready"||x.sender===m.id),usedChars:r.usedChars,usedMessages:r.usedMessages,me:nameOf(m),version:r.version});
+// Bound optimistic retries so all eight seats can contend without overwriting one another.
+const ROOM_WRITE_ATTEMPTS=ROOM_MAX_MEMBERS*2;
 const next=(r:RoomState,patch:Partial<RoomState>):RoomState=>({...r,...patch,version:r.version+1});
 export async function roomAction(body:any,deps:Dependencies,hostAuthorized=false):Promise<Reply>{
   const now=deps.now??Date.now;
@@ -38,7 +40,7 @@ export async function roomAction(body:any,deps:Dependencies,hostAuthorized=false
   }
   if(!["join","poll","send","leave","close"].includes(action)||!isId(body?.id)||!isToken(body?.token))return fail(400,"Invalid room request.");
   const h=hash(body.token),roomId=body.id;
-  for(let attempt=0;attempt<5;attempt++){
+  for(let attempt=0;attempt<ROOM_WRITE_ATTEMPTS;attempt++){
     const r=await store.read(roomId);
     if(!r||r.closed||r.expiresAt<=now())return fail(410,"This room has ended or expired. Ask the host for a new link.");
     let member=r.members.find(m=>equal(m.hash,h));
@@ -47,7 +49,7 @@ export async function roomAction(body:any,deps:Dependencies,hostAuthorized=false
       if(!isToken(body?.invite)||!equal(r.inviteHash,hash(body.invite)))return fail(403,"Invalid invitation link.");
       const n=safeName(body?.name),l=body?.language;
       if(!n||!isVoiceLanguage(l)||!r.languages.includes(l)||body.consent!==true)return fail(400,"Choose your name, one of the room languages and confirm consent.");
-      if(r.members.length>=ROOM_MAX_MEMBERS)return fail(409,"The room is full (six people).");
+      if(r.members.length>=ROOM_MAX_MEMBERS)return fail(409,`The room is full (${ROOM_MAX_MEMBERS} people, including the host).`);
       member={id:id(),name:n,language:l,host:false,hash:h,lastSent:0};
       const updated=next(r,{members:[...r.members,member]});
       if(await store.cas(r,updated))return ok({room:view(updated,member)});
@@ -90,7 +92,7 @@ export async function roomAction(body:any,deps:Dependencies,hostAuthorized=false
     for(const result of outcomes){if(result.translated)translations[result.target]=result.translated;else failedTargets.push(result.target);}
     const translated=message.target?translations[message.target]??"":"";
     const status=r.mode==="multi"||translated?"ready":"failed";
-    for(let finish=0;finish<8;finish++){
+    for(let finish=0;finish<ROOM_WRITE_ATTEMPTS;finish++){
       const current=await store.read(roomId);
       if(!current||current.closed||current.expiresAt<=now())return fail(410,"The room ended during translation.");
       const currentMember=current.members.find(x=>equal(x.hash,h));
