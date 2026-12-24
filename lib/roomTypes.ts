@@ -1,6 +1,6 @@
 import type { VoiceLanguage } from "./voiceLanguages";
 export const ROOM_DURATIONS = [15,30,60] as const;
-export const ROOM_MAX_MEMBERS = 6;
+export const ROOM_MAX_MEMBERS = 8;
 export const ROOM_MAX_MESSAGES = 150;
 // Reserved source characters, multiplied by the number of distinct translated targets.
 export const ROOM_MAX_CHARS = 20000;

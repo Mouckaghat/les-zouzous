@@ -26,12 +26,12 @@ test("only owner can create, duration/pair/consent validation and invitation red
  assert.equal((await inspectInvitation(credentials.id,token(),h.store,h.now())).status,403);
  assert.equal((await h.act({action:"poll",id:credentials.id,token:token()})).status,403);
 });
-test("six people join with different languages; link does not grant host authority",async()=>{
+test("eight people join with different languages; link does not grant host authority",async()=>{
  const h=harness();const {credentials}= (await h.create()).body;
  let first;
- for(let i=0;i<5;i++){const g=await join(h,credentials,"Guest "+i,i%2?"en":"de");assert.equal(g.result.status,200);if(!i)first=g.credentials;}
+ for(let i=0;i<7;i++){const g=await join(h,credentials,"Guest "+i,i%2?"en":"de");assert.equal(g.result.status,200);if(!i)first=g.credentials;}
  assert.equal((await join(h,credentials,"Extra")).result.status,409);
- const p=await h.act({action:"poll",...first});assert.equal(p.body.room.members.length,6);assert(!JSON.stringify(p.body).includes("inviteHash"));
+ const p=await h.act({action:"poll",...first});assert.equal(p.body.room.members.length,8);assert(!JSON.stringify(p.body).includes("inviteHash"));
  assert.equal((await h.act({action:"close",...first})).status,403);
  assert.equal((await h.act({action:"leave",...first})).status,200);
  assert.equal((await join(h,credentials,"Replacement")).result.status,200);
@@ -68,22 +68,22 @@ test("server-side character and phrase caps block further DeepL calls; expiry an
  const h2=harness();const c=(await h2.create({duration:15})).body.credentials;h2.tick(15*60000);assert.equal((await h2.act({action:"poll",...c})).status,410);
 });
 const {roomCaption,roomTargetLanguages,roomTranslationCost,ROOM_MAX_CHARS}=require("../lib/roomTypes.ts");
-test("multilingual room supports six people with six distinct languages and routes each phrase",async()=>{
+test("multilingual room supports eight people with eight distinct languages and routes each phrase",async()=>{
  const h=harness();const {room,credentials}= (await h.create({mode:"multi",language:"en",source:undefined,target:undefined})).body;
  assert.equal(room.mode,"multi");assert.equal(room.languages.length,10);
  const invitation=await inspectInvitation(credentials.id,credentials.invite,h.store,h.now());
  assert.equal(invitation.body.mode,"multi");assert.equal(invitation.body.languages.length,10);
  const guests=[];
- for(const language of ["de","fr","sv","ja","ko"]){const g=await join(h,credentials,"Guest "+language,language);assert.equal(g.result.status,200);guests.push(g.credentials);}
- assert.equal((await join(h,credentials,"Seventh","ru")).result.status,409);
+ for(const language of ["de","fr","sv","ja","ko","ru","zh"]){const g=await join(h,credentials,"Guest "+language,language);assert.equal(g.result.status,200);guests.push(g.credentials);}
+ assert.equal((await join(h,credentials,"Ninth","es")).result.status,409);
  h.deps.translate=async(text,source,target)=>{h.translations.push({text,source,target});return target+":"+text;};
  const msg={action:"send",...credentials,messageId:msgId(),text:"Hello"};
  const sent=await h.act(msg);assert.equal(sent.status,200);
- assert.equal(h.translations.length,5);assert.equal(sent.body.room.usedChars,25);
+ assert.equal(h.translations.length,7);assert.equal(sent.body.room.usedChars,35);
  const message=sent.body.room.messages[0];assert.equal(roomCaption(message,"en"),"Hello");
- assert.deepEqual(Object.keys(message.translations).sort(),["de","fr","ja","ko","sv"]);
+ assert.deepEqual(Object.keys(message.translations).sort(),["de","fr","ja","ko","ru","sv","zh"]);
  for(let i=0;i<guests.length;i++){const response=await h.act({action:"poll",...guests[i]});const g=response.body.room;assert.equal(roomCaption(g.messages[0],g.me.language),g.me.language+":Hello");}
- assert.equal((await h.act(msg)).status,200);assert.equal(h.translations.length,5);
+ assert.equal((await h.act(msg)).status,200);assert.equal(h.translations.length,7);
 });
 test("same-language guests share one result; no charge without another joined language",async()=>{
  const h=harness();const {credentials}= (await h.create({mode:"multi",language:"en"})).body;
@@ -133,4 +133,36 @@ test("target calculation is per distinct language and source characters are weig
  assert.deepEqual(roomTargetLanguages("multi",["de","en","ja"],members,"en"),["de","ja"]);
  assert.deepEqual(roomTargetLanguages("pair",["de","en"],[{language:"en"}],"en"),["de"]);
  assert.equal(roomTranslationCost("😀",["de","ja","de"]),4);
+});
+
+test("eight simultaneous guest attempts reserve only seven seats; no duplicate joins and a freed seat can be reused",async()=>{
+ const h=harness(),{credentials}= (await h.create({mode:"multi"})).body;
+ const guests=await Promise.all(Array.from({length:8},(_,i)=>join(h,credentials,"Guest "+i,i%2?"de":"fr")));
+ const admitted=guests.filter(x=>x.result.status===200),rejected=guests.filter(x=>x.result.status===409);
+ assert.equal(admitted.length,7);assert.equal(rejected.length,1);assert.match(rejected[0].result.body.error,/full \(8 people/);
+ assert.equal(h.raw().members.length,8);
+ assert.equal(new Set(h.raw().members.map(m=>m.id)).size,8);
+ const rejoin=await join(h,credentials,"Retry","fr",admitted[0].credentials.token);assert.equal(rejoin.result.status,200);assert.equal(h.raw().members.length,8);
+ assert.equal((await h.act({action:"leave",...admitted[0].credentials})).status,200);
+ assert.equal((await join(h,credentials,"Replacement","sv")).result.status,200);assert.equal(h.raw().members.length,8);
+});
+test("eight people sending at once retain all phrases with one translation per distinct target",async()=>{
+ const h=harness(),{credentials}= (await h.create({mode:"multi"})).body;
+ const guests=await Promise.all(["de","fr","de","fr","de","fr","en"].map((l,i)=>join(h,credentials,"Guest "+i,l)));
+ assert(guests.every(g=>g.result.status===200));
+ const seats=[credentials,...guests.map(g=>g.credentials)];
+ const sends=await Promise.all(seats.map((c,i)=>h.act({action:"send",...c,messageId:msgId(),text:"Phrase "+i})));
+ assert(sends.every(x=>x.status===200),JSON.stringify(sends.map(x=>x.status)));
+ const state=h.raw();assert.equal(state.members.length,8);assert.equal(state.messages.length,8);
+ assert(state.messages.every(m=>m.status==="ready"&&Object.keys(m.translations).length===2));
+ assert.equal(h.translations.length,16);assert.equal(state.usedChars,128);
+ assert.equal(new Set(state.messages.map(m=>m.id)).size,8);
+});
+test("eight distinct languages preserve the existing character cap with seven target translations",async()=>{
+ const h=harness(),{credentials}= (await h.create({mode:"multi"})).body;
+ for(const l of ["de","fr","sv","ja","ko","ru","zh"])assert.equal((await join(h,credentials,l,l)).result.status,200);
+ for(let i=0;i<4;i++){h.tick(3000);assert.equal((await h.act({action:"send",...credentials,messageId:msgId(),text:"x".repeat(600)})).status,200);}
+ assert.equal(h.raw().usedChars,16800);assert.equal(h.translations.length,28);
+ h.tick(3000);const refused=await h.act({action:"send",...credentials,messageId:msgId(),text:"x".repeat(600)});
+ assert.equal(refused.status,429);assert.equal(h.raw().usedChars,16800);assert.equal(h.translations.length,28);assert.equal(ROOM_MAX_CHARS,20000);
 });

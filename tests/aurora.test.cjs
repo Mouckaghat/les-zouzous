@@ -41,5 +41,5 @@ test("Interpreter preserves private code, two-way/direct mode, consent and langu
 });
 test("Interpreter adds selectable session duration, two-person/family setting and independent voice controls", () => {
   const html = renderToStaticMarkup(h(Interpreter, { code:"", setCode:()=>{} }));
-  for(const marker of ['id="interpreter-duration"',"2 hours",'id="interpreter-room"',"Family table","Interpreter voice settings",'id="interpreter-voice-fr"','id="interpreter-voice-de"',"Test French voice","Test German voice","Speaking speed","3 minutes"])assert(html.includes(marker),marker);
+  for(const marker of ['id="interpreter-duration"',"2 hours",'id="interpreter-room"',"Family table · 3–8 people","Interpreter voice settings",'id="interpreter-voice-fr"','id="interpreter-voice-de"',"Test French voice","Test German voice","Speaking speed","3 minutes"])assert(html.includes(marker),marker);
 });
