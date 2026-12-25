@@ -45,3 +45,12 @@ export function microphoneLevel(frame: ArrayBuffer) {
 }
 export const replaceCaption = (rows:NinjaCaption[], id:number, patch:Partial<Pick<NinjaCaption,"status"|"translated"|"reason">>) =>
   rows.map(row=>row.id===id?{...row,...patch}:row);
+
+// The setup checklist must be visible before the user tries to start listening.
+export function ninjaStartBlocker(configured: boolean | null, code: string, consent: boolean): "checking" | "configuration" | "code" | "consent" | null {
+  if (configured === null) return "checking";
+  if (!configured) return "configuration";
+  if (!code.trim()) return "code";
+  if (!consent) return "consent";
+  return null;
+}

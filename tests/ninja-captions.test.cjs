@@ -1,6 +1,6 @@
 const test=require("node:test"), assert=require("node:assert/strict"), fs=require("node:fs"), ts=require("typescript");
 for(const ext of [".ts",".tsx"])require.extensions[ext]=(module,path)=>module._compile(ts.transpileModule(fs.readFileSync(path,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,path);
-const {captionFeed,microphoneLevel,replaceCaption,NINJA_HISTORY_LIMIT,NINJA_QUEUE_LIMIT,NINJA_CONCURRENCY}=require("../lib/ninjaCaptions.ts");
+const {captionFeed,microphoneLevel,replaceCaption,ninjaStartBlocker,NINJA_HISTORY_LIMIT,NINJA_QUEUE_LIMIT,NINJA_CONCURRENCY}=require("../lib/ninjaCaptions.ts");
 const {sessionBudget}=require("../lib/interpreterSession.ts");
 const {parseVoiceUsage}=require("../lib/voiceUsage.ts");
 const {sanitizePreferences}=require("../components/zouzousPreferences.ts");
@@ -60,4 +60,17 @@ test("Ninja sessions require authentication and bounded duration, request only s
       const body=calls[1].body;assert.equal(body.source_language_mode,source==="auto"?"auto":"fixed");assert.equal(body.source_language,source==="auto"?undefined:source);assert(!("target_media_languages" in body));assert(!("target_languages" in body));
     }
   }finally{global.fetch=oldFetch;if(oldKey===undefined)delete process.env.DEEPL_VOICE_API_KEY;else process.env.DEEPL_VOICE_API_KEY=oldKey;if(oldCode===undefined)delete process.env.LES_ZOUZOUS_VOICE_ACCESS_CODE;else process.env.LES_ZOUZOUS_VOICE_ACCESS_CODE=oldCode;}
+});
+
+test("Ninja start checklist exposes every blocking condition and controls precede Start",()=>{
+  assert.equal(ninjaStartBlocker(null,"",false),"checking");
+  assert.equal(ninjaStartBlocker(false,"code",true),"configuration");
+  assert.equal(ninjaStartBlocker(true,"  ",true),"code");
+  assert.equal(ninjaStartBlocker(true,"code",false),"consent");
+  assert.equal(ninjaStartBlocker(true,"code",true),null);
+  const page=fs.readFileSync("components/CommunicatorNinja.tsx","utf8");
+  assert(page.indexOf('id="ninja-code"')<page.indexOf('className="ninja-controls"'));
+  assert(page.indexOf('id="ninja-consent"')<page.indexOf('className="ninja-controls"'));
+  assert(page.includes('setError(blockerText)'));
+  assert(page.includes('disabled={phase==="finishing"}'));
 });
