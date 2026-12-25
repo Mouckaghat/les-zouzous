@@ -1003,3 +1003,26 @@ body:has(.page-aurora), html:has(.page-aurora) { background: #080e16; }
 .ninja-setup-hint,.ninja-setup-ready{margin:0;font-size:13px;color:#bbd1e1;line-height:1.4}
 .ninja-setup-ready{color:#83ead8}
 @media(max-width:520px){.ninja-start-setup{padding:10px 12px;gap:6px}}
+
+/* 026 · a quiet two-line subtitle view using actual stream timestamps. */
+.ninja-profile{display:flex;gap:4px;padding:4px;background:#10202e;border-radius:10px;width:fit-content;margin:14px 0}
+.ninja-profile button{border:0;border-radius:7px;background:transparent;color:#a8bece;padding:9px 16px;font:inherit;font-size:14px;cursor:pointer}
+.ninja-profile button.selected{background:#23435b;color:#eff8ff}
+.ninja-profile button:disabled{cursor:default;opacity:.7}
+.ninja-immersion-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin:12px 0}
+.ninja-immersion-options label{color:#b4c8d7;font-size:13px;font-weight:550}
+.ninja-immersion-options select{width:100%;min-width:0;background:#132330;color:#eff7fc;border:1px solid #304b5d;border-radius:10px;padding:11px;font-size:16px}
+.ninja-immersion-options p{grid-column:1/-1;color:#a9bfce;font-size:12px;margin:0;line-height:1.55}
+.ninja-lag{display:flex;flex-wrap:wrap;gap:5px 16px;color:#b1c6d6;font-size:12px;align-items:center;font-variant-numeric:tabular-nums}
+.ninja-lag strong{color:#8cebd9;font-weight:550}.ninja-lag small{font-size:11px;color:#91a9bc}
+.ninja-view-toggle{background:#162b3c;color:#bcd8e9;font:inherit;border:1px solid #2f4d5e;border-radius:7px;padding:5px 10px;cursor:pointer;margin-left:auto}
+.ninja-immersion-feed{text-align:center;background:radial-gradient(ellipse at center,#102b38,#0b1722 78%);padding:10px 20px}
+.ninja-cue{padding:20px 2px;border-bottom:1px solid #26404d;overflow-wrap:anywhere;line-height:1.35}
+.ninja-cue:last-child{border-bottom:0}
+.ninja-cue small{display:block;color:#9eb8c9;font-size:11px;margin:0 0 11px;font-variant-numeric:tabular-nums}
+.ninja-cue p{margin:0 0 10px;font-weight:500;white-space:pre-wrap}
+.ninja-cue .ninja-original{color:#f4f8fc}
+.ninja-cue .ninja-translation{color:#82ecda;font-weight:550}
+.ninja-cue .ninja-pending{font-size:13px;color:#aec2d1;margin:7px 0 0}
+.ninja-cue-draft .ninja-original,.ninja-cue-draft .ninja-translation{opacity:.82}
+@media(max-width:520px){.ninja-profile{width:100%}.ninja-profile button{flex:1;padding:9px 8px}.ninja-immersion-options{gap:8px}.ninja-immersion-feed{padding:8px 13px}.ninja-cue{padding:15px 0}}

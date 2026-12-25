@@ -8,6 +8,7 @@ export type Preferences = {
   communicatorView: "conversation" | "live" | "auto" | "ninja";
   ninjaTarget: VoiceLanguage;
   ninjaSource: "auto" | VoiceLanguage;
+  ninjaProfile: "conversation" | "immersion";
   conversationSource: string;
   conversationTarget: string;
   conversationVoice: boolean;
@@ -22,7 +23,7 @@ const CONVERSATION_LANGUAGES = [...LIVE_LANGUAGES, "Italian", "Auto-detect"];
 const VOICE_LOCALES = ["fr-FR", "de-DE", "en-US", "ru-RU", "ko-KR", "ja-JP", "zh-CN", "sv-SE", "it-IT", "es-ES"];
 const defaults = (): Preferences => ({
   uiLang: null, mode: "translator", communicatorView: "conversation",
-  autoSource:"fr", autoTarget:"de", ninjaTarget:"fr", ninjaSource:"auto",
+  autoSource:"fr", autoTarget:"de", ninjaTarget:"fr", ninjaSource:"auto", ninjaProfile:"conversation",
   conversationSource: "French", conversationTarget: "German", conversationVoice: true,
   liveSource: "French", liveTarget: "German", liveVoice: true, voices: {}
 });
@@ -36,6 +37,7 @@ export function sanitizePreferences(input: unknown): Preferences {
   if (isVoiceLanguage(raw.autoSource) && isVoiceLanguage(raw.autoTarget) && raw.autoSource!==raw.autoTarget) {result.autoSource=raw.autoSource;result.autoTarget=raw.autoTarget;}
   if (raw.communicatorView === "conversation" || raw.communicatorView === "live" || raw.communicatorView === "auto" || raw.communicatorView === "ninja") result.communicatorView = raw.communicatorView;
   if (isVoiceLanguage(raw.ninjaTarget)) result.ninjaTarget=raw.ninjaTarget;
+  if (raw.ninjaProfile==="conversation"||raw.ninjaProfile==="immersion") result.ninjaProfile=raw.ninjaProfile;
   if (raw.ninjaSource==="auto" || isVoiceLanguage(raw.ninjaSource)) result.ninjaSource=raw.ninjaSource;
   for (const field of ["conversationSource", "conversationTarget"] as const) {
     if (typeof raw[field] === "string" && CONVERSATION_LANGUAGES.includes(raw[field])) result[field] = raw[field];
