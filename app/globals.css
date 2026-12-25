@@ -961,3 +961,36 @@ body:has(.page-aurora), html:has(.page-aurora) { background: #080e16; }
   .aurora-image-stage{min-height:150px}
 }
 @media(prefers-reduced-motion:reduce){.aurora-product .pulse-dot{animation:none!important}}
+
+/* Ninja: a quiet, caption-first Aurora workspace. */
+.aurora-ninja{min-width:0;background:radial-gradient(ellipse 70% 280px at 50% 15%,#0e2b3a 0%,transparent 100%)}
+.ninja-toolbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:center;margin:18px 0}
+.ninja-toolbar label,.ninja-size label,.ninja-caption-heading{font-size:13px;color:#b4c8d7;font-weight:550}
+.ninja-toolbar select,.aurora-ninja .aurora-interpreter-settings select,.aurora-ninja input[type=password]{width:100%;min-width:0;border:1px solid #304b5d;border-radius:10px;background:#132330;color:#eff7fc;padding:11px;font-size:16px}
+.ninja-meter meter{display:block;width:100%;height:12px;margin:6px 0;accent-color:#74ead7}
+.ninja-meter meter::-webkit-meter-bar{background:#253849;border:0;border-radius:8px}
+.ninja-meter meter::-webkit-meter-optimum-value{background:linear-gradient(90deg,#4eafe6,#7aecd2);border-radius:8px}
+.ninja-meter meter::-moz-meter-bar{background:#76e5d3;border-radius:8px}
+.ninja-meter small,.ninja-stream-status{font-size:12px;color:#aac0cf}
+.ninja-controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.ninja-controls .primary-btn,.ninja-controls .secondary-btn{min-height:44px}
+.ninja-caption-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:20px 0 8px}
+.ninja-caption-heading label{display:flex;align-items:center;gap:6px;margin:0;font-weight:400}
+.aurora-ninja input[type=checkbox],.ninja-size input{accent-color:#79e3d3}
+.ninja-feed{height:clamp(290px,49dvh,640px);overflow:auto;overscroll-behavior:contain;scrollbar-color:#41586b #0c1721;border:1px solid #314c5b;border-radius:14px;background:linear-gradient(150deg,#101f2b,#0b1520 70%);padding:12px 19px;color:#f2f6fb;line-height:1.4}
+.ninja-line{padding:14px 0;border-bottom:1px solid #253b49;overflow-wrap:anywhere}
+.ninja-line:last-child{border-bottom:0}
+.ninja-line small{display:block;color:#91a9bc;font-size:12px;margin-bottom:5px}
+.ninja-line p{margin:0 0 10px;white-space:pre-wrap}
+.ninja-line p:last-child{margin-bottom:0}
+.ninja-original{font-weight:500;color:#f3f7fb}
+.ninja-translation{font-weight:550;color:#83ead8}
+.ninja-line .ninja-pending{font-size:13px;font-weight:400;color:#a0b6c7}
+.ninja-draft{border-left:2px solid #63c9e5;padding-left:11px;background:#112a35}
+.ninja-empty{height:100%;display:grid;align-content:center;justify-items:center;text-align:center;color:#afc4d4;gap:10px}
+.ninja-empty p{margin:0;font-size:1em;font-weight:500}.ninja-empty small{font-size:13px}
+.ninja-empty-dot{width:16px;height:16px;border-radius:50%;background:#70dbd0;box-shadow:0 0 30px #6edfd1}
+.ninja-size{display:flex;gap:14px;align-items:center;justify-content:flex-end;margin:14px 0}.ninja-size input{width:120px}
+.aurora-ninja details{margin-top:15px;color:#c0d2e0}.aurora-ninja summary{cursor:pointer}
+.aurora-ninja input:focus-visible,.aurora-ninja select:focus-visible,.ninja-feed:focus-visible{outline:2px solid #a6e9fa;outline-offset:2px}
+@media(max-width:520px){.ninja-toolbar{gap:10px}.ninja-feed{padding:10px 12px;height:clamp(270px,48dvh,460px)}.ninja-controls .primary-btn{flex:1}.ninja-toolbar select{font-size:16px}.ninja-caption-heading{margin-top:16px}.ninja-size{justify-content:space-between}}

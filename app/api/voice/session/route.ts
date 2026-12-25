@@ -28,12 +28,12 @@ export async function POST(req: NextRequest) {
     }
     // Older cached clients use fr-de/de-fr; keep those valid during upgrades.
     const mode = body?.mode;
-    if (!["auto", "direct", "fr-de", "de-fr"].includes(mode)) return voiceJson({ error: "Unsupported Voice mode." }, 400);
-    const source = mode === "fr-de" ? "fr" : mode === "de-fr" ? "de" : body.source ?? "fr";
-    const targetCode = mode === "fr-de" ? "de" : mode === "de-fr" ? "fr" : body.target ?? "de";
-    if (!isVoiceLanguage(source) || !isVoiceLanguage(targetCode) || source === targetCode) return voiceJson({ error: "Choose two different supported languages." }, 400);
+    if (!["auto", "direct", "fr-de", "de-fr", "ninja"].includes(mode)) return voiceJson({ error: "Unsupported Voice mode." }, 400);
+    const source = mode === "fr-de" ? "fr" : mode === "de-fr" ? "de" : body.source ?? (mode === "ninja" ? "auto" : "fr");
+    const targetCode = mode === "fr-de" ? "de" : mode === "de-fr" ? "fr" : body.target ?? (mode === "ninja" ? "fr" : "de");
+    if (!isVoiceLanguage(targetCode) || (mode === "ninja" ? !(source === "auto" || isVoiceLanguage(source)) : (!isVoiceLanguage(source) || source === targetCode))) return voiceJson({ error: "Choose two different supported languages." }, 400);
     let extras: Record<string, unknown> = {};
-    if (body?.durationMinutes !== undefined) {
+    if (mode === "ninja" || body?.durationMinutes !== undefined) {
       const duration = sessionMinutes(body.durationMinutes);
       if (!duration) return voiceJson({ error: "Choose a session of 15, 30, 60 or 120 minutes." }, 400);
       let usage = null;
@@ -42,12 +42,15 @@ export async function POST(req: NextRequest) {
         if (check.ok) usage = parseVoiceUsage(await check.json());
         else if (check.status === 456) return upstreamError(456);
       } catch { /* bounded fallback is available for 15 minutes only */ }
-      const budget = sessionBudget(usage, mode === "auto" ? "auto" : "direct", duration);
+      const budget = sessionBudget(usage, mode === "auto" || mode === "ninja" ? "auto" : "direct", duration, mode !== "ninja");
       if (!budget.allowed) return voiceJson({ error: budget.warning }, usage ? 456 : 503);
-      extras = { maxSeconds: budget.maxSeconds, remainingMinutes: budget.remainingMinutes, usageWarning: budget.warning };
+      extras = { maxSeconds: budget.maxSeconds, remainingMinutes: budget.remainingMinutes, usageWarning: budget.warning, ...(mode === "ninja" ? { translationAvailable: budget.translationAvailable !== false } : {}) };
     }
     const target = VOICE_LANGUAGES[targetCode].voiceTarget;
-    const params = mode === "auto" ? {
+    const params = mode === "ninja" ? {
+      source_media_content_type: "audio/pcm;encoding=s16le;rate=16000",
+      source_language_mode: source === "auto" ? "auto" : "fixed", ...(source === "auto" ? {} : { source_language: source }), message_format: "json",
+    } : mode === "auto" ? {
       source_media_content_type: "audio/pcm;encoding=s16le;rate=16000",
       source_language_mode: "auto", message_format: "json",
     } : {
