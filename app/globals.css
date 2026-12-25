@@ -994,3 +994,12 @@ body:has(.page-aurora), html:has(.page-aurora) { background: #080e16; }
 .aurora-ninja details{margin-top:15px;color:#c0d2e0}.aurora-ninja summary{cursor:pointer}
 .aurora-ninja input:focus-visible,.aurora-ninja select:focus-visible,.ninja-feed:focus-visible{outline:2px solid #a6e9fa;outline-offset:2px}
 @media(max-width:520px){.ninja-toolbar{gap:10px}.ninja-feed{padding:10px 12px;height:clamp(270px,48dvh,460px)}.ninja-controls .primary-btn{flex:1}.ninja-toolbar select{font-size:16px}.ninja-caption-heading{margin-top:16px}.ninja-size{justify-content:space-between}}
+
+/* Show the required steps where a mobile user starts a session. */
+.ninja-start-setup{display:grid;gap:8px;padding:12px 14px;background:#101e2b;border:1px solid #304b5d;border-radius:12px;margin:12px 0}
+.ninja-start-setup>label{font-size:13px;color:#c3d6e4;margin:0}
+.ninja-start-setup .aurora-check{font-size:13px;margin:3px 0 0;line-height:1.45}
+.ninja-start-setup .aurora-check input{flex-shrink:0;width:18px;height:18px}
+.ninja-setup-hint,.ninja-setup-ready{margin:0;font-size:13px;color:#bbd1e1;line-height:1.4}
+.ninja-setup-ready{color:#83ead8}
+@media(max-width:520px){.ninja-start-setup{padding:10px 12px;gap:6px}}

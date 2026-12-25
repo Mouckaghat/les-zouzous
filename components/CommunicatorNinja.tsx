@@ -4,7 +4,7 @@ import { AuroraHeading, AuroraFoot } from "./Aurora";
 import { readPreferences, savePreferences } from "./zouzousPreferences";
 import { languageCodes, languageName, VOICE_LANGUAGES, type VoiceLanguage } from "../lib/voiceLanguages";
 import { SESSION_MINUTES, IDLE_LIMIT_MS, MAX_RECONNECTS, pcmSeconds, type SessionMinutes } from "../lib/interpreterSession";
-import { captionFeed, microphoneLevel, replaceCaption, NINJA_HISTORY_LIMIT, NINJA_QUEUE_LIMIT, NINJA_CONCURRENCY, type NinjaSource, type NinjaCaption } from "../lib/ninjaCaptions";
+import { captionFeed, microphoneLevel, replaceCaption, ninjaStartBlocker, NINJA_HISTORY_LIMIT, NINJA_QUEUE_LIMIT, NINJA_CONCURRENCY, type NinjaSource, type NinjaCaption } from "../lib/ninjaCaptions";
 
 type Phase = "idle" | "connecting" | "listening" | "reconnecting" | "finishing";
 class RequestError extends Error { constructor(message: string, public status: number) { super(message); } }
@@ -24,27 +24,38 @@ export default function CommunicatorNinja({code,setCode}:{code:string;setCode:(v
   const [duration,setDuration]=useState<SessionMinutes>(15),[size,setSize]=useState(24);
   const [consent,setConsent]=useState(false),[phase,setPhase]=useState<Phase>("idle");
   const [error,setError]=useState(""),[notice,setNotice]=useState(""),[warning,setWarning]=useState("");
+  const [connectionStep,setConnectionStep]=useState("Requesting microphone access…");
   const [rows,setRows]=useState<NinjaCaption[]>([]),[draft,setDraft]=useState(""),[draftLanguage,setDraftLanguage]=useState<VoiceLanguage>();
   const [level,setLevel]=useState(0),[micOn,setMicOn]=useState(false),[sent,setSent]=useState(0),[elapsed,setElapsed]=useState(0),[limit,setLimit]=useState(900);
   const [recognized,setRecognized]=useState(false),[follow,setFollow]=useState(true);
   const scroll=useRef<HTMLDivElement>(null), sequence=useRef(0), running=useRef<{close:()=>void;finish:(reason?:string)=>void;cancel:()=>void}|null>(null);
   const active=phase!=="idle";
+  const blocker=ninjaStartBlocker(configured,code,consent);
+  const blockerText=blocker==="checking"?"Checking the DeepL connection…":blocker==="configuration"?"DeepL Voice is unavailable. Refresh the page to retry.":blocker==="code"?"Enter your private access code to start.":blocker==="consent"?"Confirm everyone agrees before starting.":"Ready to start.";
   useEffect(()=>{
     const p=readPreferences();setSource(p.ninjaSource);setTarget(p.ninjaTarget);
     const ctrl=new AbortController();
-    fetch("/api/voice/session",{cache:"no-store",signal:ctrl.signal}).then(r=>r.json()).then(d=>setConfigured(d.configured===true)).catch(()=>{if(!ctrl.signal.aborted)setConfigured(false);});
-    return()=>{ctrl.abort();running.current?.close();};
+    let disposed=false;
+    const timeout=window.setTimeout(()=>{if(!disposed){setConfigured(false);ctrl.abort();}},12000);
+    fetch("/api/voice/session",{cache:"no-store",signal:ctrl.signal}).then(r=>r.json()).then(d=>{if(!disposed)setConfigured(d.configured===true);}).catch(()=>{if(!disposed)setConfigured(false);}).finally(()=>clearTimeout(timeout));
+    return()=>{disposed=true;clearTimeout(timeout);ctrl.abort();running.current?.close();};
   },[]);
   useEffect(()=>{if(follow&&scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;},[rows,draft,follow,size]);
   useEffect(()=>{const stop=()=>running.current?.cancel();window.addEventListener("pagehide",stop);return()=>window.removeEventListener("pagehide",stop);},[]);
 
   function start(){
-    if(running.current||!configured||!code||!consent)return;
+    if(running.current)return;
+    if(blocker){
+      if(blocker==="code")document.getElementById("ninja-code")?.focus();
+      if(blocker==="consent")document.getElementById("ninja-consent")?.focus();
+      setError(blockerText);return;
+    }
+    setConnectionStep("Requesting microphone access…");
     setError("");setNotice("");setWarning("");setDraft("");setDraftLanguage(undefined);setLevel(0);setSent(0);setElapsed(0);setRecognized(false);setLimit(duration*60);setPhase("connecting");setFollow(true);
-    const controller=new AbortController(), accessCode=code;
+    const controller=new AbortController(), accessCode=code.trim();
     const feed=captionFeed(source,target,()=>++sequence.current);
     let ctx:AudioContext|undefined,stream:MediaStream|undefined,node:AudioWorkletNode|undefined,mic:MediaStreamAudioSourceNode|undefined,sink:GainNode|undefined,ws:WebSocket|undefined;
-    let interval:number|undefined,connectTimer:number|undefined,reconnectTimer:number|undefined,finishTimer:number|undefined,drainTimer:number|undefined;
+    let startupTimer:number|undefined,interval:number|undefined,connectTimer:number|undefined,reconnectTimer:number|undefined,finishTimer:number|undefined,drainTimer:number|undefined;
     let stopped=false,finishing=false,ended=false,translationAvailable=true;
     let maxSeconds=duration*60,sentBytes=0,firstOpen=0,lastSpeech=Date.now(),lastLevel=0,lastDraft="",latestToken="",reconnects=0,inFlight=0;
     const queue:NinjaCaption[]=[];
@@ -57,7 +68,7 @@ export default function CommunicatorNinja({code,setCode}:{code:string;setCode:(v
     }
     function close(){
       if(stopped)return;stopped=true;controller.abort();releaseMic();detach();
-      clearInterval(interval);clearTimeout(reconnectTimer);clearTimeout(finishTimer);clearTimeout(drainTimer);
+      clearInterval(interval);clearTimeout(startupTimer);clearTimeout(reconnectTimer);clearTimeout(finishTimer);clearTimeout(drainTimer);
       if(running.current?.close===close)running.current=null;
     }
     function end(reason?:string){
@@ -133,16 +144,17 @@ export default function CommunicatorNinja({code,setCode}:{code:string;setCode:(v
       latestToken=session.token;const url=new URL(session.streamingUrl);url.searchParams.set("token",latestToken);
       const socket=new WebSocket(url.toString());ws=socket;
       connectTimer=window.setTimeout(()=>{if(ws===socket)reconnect("DeepL connection timed out.");},15000);
-      socket.onopen=()=>{if(stopped||finishing||ws!==socket)return;clearTimeout(connectTimer);if(!firstOpen){firstOpen=Date.now();lastSpeech=firstOpen;}else setNotice("Connection restored. Repeat anything spoken during the interruption.");setPhase("listening");};
+      socket.onopen=()=>{if(stopped||finishing||ws!==socket)return;clearTimeout(startupTimer);clearTimeout(connectTimer);if(!firstOpen){firstOpen=Date.now();lastSpeech=firstOpen;}else setNotice("Connection restored. Repeat anything spoken during the interruption.");setPhase("listening");};
       socket.onmessage=e=>{if(ws===socket)receive(e);};socket.onerror=()=>{if(ws===socket)reconnect("DeepL connection failed.");};socket.onclose=()=>{if(ws===socket)reconnect("DeepL connection closed.");};
     }
     running.current={close,finish,cancel:()=>end("Microphone off. Session cancelled.")};
+    startupTimer=window.setTimeout(()=>{if(!stopped&&!finishing&&!firstOpen){setError("Could not start audio streaming. Check microphone permission and network, then retry.");end();}},45000);
     void(async()=>{
       try{
         if(!navigator.mediaDevices?.getUserMedia||!window.AudioContext||!window.AudioWorkletNode)throw new Error("Streaming audio is not supported by this browser. Try current Chrome or Edge.");
         ctx=new AudioContext();await ctx.resume();if(stopped)return;
         const captured=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
-        if(stopped||finishing){captured.getTracks().forEach(t=>t.stop());return;}stream=captured;setMicOn(true);
+        if(stopped||finishing){captured.getTracks().forEach(t=>t.stop());return;}stream=captured;setMicOn(true);setConnectionStep("Preparing microphone audio…");
         stream.getAudioTracks().forEach(t=>{t.onended=()=>{if(!stopped&&!finishing)interrupt("Microphone disconnected.");};});
         await ctx.audioWorklet.addModule("/zouzous-pcm-worklet.js");if(stopped||finishing)return;
         mic=ctx.createMediaStreamSource(stream);node=new AudioWorkletNode(ctx,"zouzous-pcm-capture",{numberOfInputs:1,numberOfOutputs:1,channelCount:1,channelCountMode:"explicit"});sink=ctx.createGain();sink.gain.value=0;mic.connect(node);node.connect(sink);sink.connect(ctx.destination);
@@ -156,44 +168,49 @@ export default function CommunicatorNinja({code,setCode}:{code:string;setCode:(v
           if(pcmSeconds(sentBytes+frame.byteLength)>maxSeconds){finish("Session allowance reached. Review Usage to continue.");return;}
           try{ws.send(JSON.stringify({source_media_chunk:{data:base64(frame)}}));sentBytes+=frame.byteLength;}catch{reconnect("Audio connection interrupted.");}
         };
+        setConnectionStep("Checking access and DeepL allowance…");
         const session=await request("/api/voice/session",{accessCode,mode:"ninja",source,target,durationMinutes:duration},controller.signal);
         if(stopped||finishing)return;
         maxSeconds=Math.min(maxSeconds,typeof session.maxSeconds==="number"&&Number.isFinite(session.maxSeconds)&&session.maxSeconds>0?Math.floor(session.maxSeconds):900);setLimit(maxSeconds);
         translationAvailable=session.translationAvailable!==false;setWarning(typeof session.usageWarning==="string"?session.usageWarning:"");
-        openSocket(session);
+        setConnectionStep("Connecting to DeepL…");openSocket(session);
         interval=window.setInterval(()=>{
           if(stopped||finishing||!firstOpen)return;
           const now=Date.now(),seconds=Math.floor((now-firstOpen)/1000);setSent(pcmSeconds(sentBytes));setElapsed(seconds);
           if(seconds>=maxSeconds)finish("Session allowance reached. Review Usage to continue.");
           else if(now-lastSpeech>=IDLE_LIMIT_MS)finish("Paused after 3 minutes without recognised speech. Start again when ready.");
         },1000);
-      }catch(e){if(!stopped&&!finishing){setError(e instanceof Error?e.message:"Unable to start Ninja.");end();}}
+      }catch(e){if(!stopped&&!finishing){setError(e instanceof Error&&e.name==="NotAllowedError"?"Microphone permission denied. Allow microphone access for Les Zouzous in Chrome, then try again.":e instanceof Error?e.message:"Unable to start Ninja.");end();}}
     })();
   }
-  const status=phase==="connecting"?"Connecting…":phase==="reconnecting"?"Reconnecting · pause speaking":phase==="listening"?"Listening":phase==="finishing"?"Microphone off · finishing captions":"Microphone off";
+  const status=phase==="connecting"?connectionStep:phase==="reconnecting"?"Reconnecting · pause speaking":phase==="listening"?"Listening":phase==="finishing"?"Microphone off · finishing captions":"Microphone off";
   return <section className="aurora-panel aurora-ninja" aria-label="Ninja live captions">
     <AuroraHeading title="Ninja" subtitle="Follow the conversation without interrupting." status={status} active={active&&phase!=="finishing"}/>
     <div className="ninja-toolbar">
       <div><label htmlFor="ninja-target">Read in</label><select id="ninja-target" value={target} disabled={active} onChange={e=>{const v=e.target.value as VoiceLanguage;setTarget(v);savePreferences({ninjaTarget:v});setRows([]);setDraft("");}}>{languageCodes.map(l=><option key={l} value={l}>{VOICE_LANGUAGES[l].flag} {languageName(l)}</option>)}</select></div>
       <div className="ninja-meter"><label htmlFor="ninja-level">Microphone signal</label><meter id="ninja-level" min={0} max={1} value={level}/><small>{!micOn?"Off":level>.025?"Audio detected":"Quiet · microphone on"}</small></div>
     </div>
-    <div className="ninja-controls"><button className="primary-btn" disabled={phase==="finishing"||(!active&&(!configured||!code||!consent))} onClick={()=>active?running.current?.finish():start()}>{phase==="finishing"?"Finishing…":active?"■ Stop listening":"Start listening"}</button><button className="secondary-btn" disabled={active} onClick={()=>{setRows([]);setDraft("");setError("");setNotice("");}}>Clear</button>{phase==="finishing"&&<button className="secondary-btn" onClick={()=>running.current?.cancel()}>Cancel immediately</button>}</div>
+    {!active&&<div className="ninja-start-setup">
+      <label htmlFor="ninja-code">Private access code</label><input id="ninja-code" type="password" autoComplete="off" maxLength={256} placeholder="Your existing Voice access code" value={code} onChange={e=>{setCode(e.target.value);setError("");}}/>
+      <label className="aurora-check"><input id="ninja-consent" type="checkbox" checked={consent} onChange={e=>{setConsent(e.target.checked);setError("");}}/> Everyone agrees to audio streaming to DeepL. Captions are temporary.</label>
+      <p className={blocker?"ninja-setup-hint":"ninja-setup-ready"} id="ninja-start-hint" role="status">{blockerText}</p>
+    </div>}
+    <div className="ninja-controls"><button className="primary-btn" disabled={phase==="finishing"} aria-describedby={!active?"ninja-start-hint":undefined} onClick={()=>active?running.current?.finish():start()}>{phase==="finishing"?"Finishing…":active?"■ Stop listening":"Start listening"}</button><button className="secondary-btn" disabled={active} onClick={()=>{setRows([]);setDraft("");setError("");setNotice("");}}>Clear</button>{phase==="finishing"&&<button className="secondary-btn" onClick={()=>running.current?.cancel()}>Cancel immediately</button>}</div>
     {error&&<div className="aurora-error" role="alert">{error}</div>}
     {notice&&<p className="aurora-audio-status" role="status">{notice}</p>}
     {warning&&<p className="aurora-audio-status" role="status">{warning}</p>}
-    {configured===false&&<p className="aurora-error">DeepL Voice is not configured. Contact the owner.</p>}
+    
     {active&&<p className="ninja-stream-status">{clock(sent)} audio streamed · {clock(elapsed)} / {clock(limit)}{phase==="listening"&&sent>=2&&!recognized?" · Waiting for recognition":""}</p>}
+    {phase==="listening"&&sent>=10&&!recognized&&<p className="aurora-audio-status">Audio is being sent, but no speech has been recognised yet. Speak near the phone. If it continues, stop and choose the spoken language in Listening settings.</p>}
     <div className="ninja-caption-heading"><span>Live captions</span><label><input type="checkbox" checked={follow} onChange={e=>setFollow(e.target.checked)}/> Follow live</label></div>
     <div className="ninja-feed" ref={scroll} style={{fontSize:size}} onScroll={()=>{const el=scroll.current;if(el&&follow&&el.scrollHeight-el.scrollTop-el.clientHeight>70)setFollow(false);}} tabIndex={0} aria-label="Bilingual caption history">
-      {!rows.length&&!draft&&<div className="ninja-empty"><span className="ninja-empty-dot"/><p>{active?"Waiting for speech…":"Ready to listen"}</p><small>Original speech first. Translation below.</small></div>}
+      {!rows.length&&!draft&&<div className="ninja-empty"><span className="ninja-empty-dot"/><p>{phase==="connecting"?connectionStep:active?"Waiting for speech…":blocker?"Complete setup above":"Ready to listen"}</p><small>Original speech first. Translation below.</small></div>}
       {rows.map(row=><article className="ninja-line" key={row.id}><small>{name(row.source)}</small><p className="ninja-original">{row.original}</p>{row.status==="ready"?<><small>{languageName(row.target)}</small><p className="ninja-translation">{row.translated}</p></>:row.status==="same"?<small>Already in {languageName(row.target)}</small>:<p className="ninja-pending">{row.status==="pending"?`Translating to ${languageName(row.target)}…`:row.reason||"Translation unavailable"}</p>}</article>)}
       {draft&&<article className="ninja-line ninja-draft"><small>{name(draftLanguage)} · {active&&phase!=="finishing"?"Transcribing…":"Unconfirmed speech"}</small><p className="ninja-original">{draft}</p><p className="ninja-pending">Translation follows the confirmed phrase.</p></article>}
     </div>
     <div className="ninja-size"><label htmlFor="ninja-size">Caption size</label><input id="ninja-size" type="range" min={18} max={36} step={2} value={size} onChange={e=>setSize(Number(e.target.value))}/></div>
     <AuroraFoot voice="Silent · captions only" note="DeepL Voice · temporary captions"/>
     <div className="aurora-interpreter-settings">
-      <label htmlFor="ninja-code">Private access code</label><input id="ninja-code" type="password" autoComplete="off" maxLength={256} value={code} disabled={active} onChange={e=>setCode(e.target.value)}/>
-      <label className="aurora-check"><input type="checkbox" checked={consent} disabled={active} onChange={e=>setConsent(e.target.checked)}/> Everyone present agrees to audio streaming to DeepL. No recordings or captions are saved by Les Zouzous.</label>
       <details><summary>Listening settings</summary><div className="grid-2 form-top-gap"><div><label htmlFor="ninja-source">Spoken language</label><select id="ninja-source" disabled={active} value={source} onChange={e=>{const v=e.target.value as NinjaSource;setSource(v);savePreferences({ninjaSource:v});}}><option value="auto">Automatic detection</option>{languageCodes.map(l=><option key={l} value={l}>{languageName(l)}</option>)}</select></div><div><label htmlFor="ninja-duration">Session limit</label><select id="ninja-duration" disabled={active} value={duration} onChange={e=>setDuration(Number(e.target.value) as SessionMinutes)}>{SESSION_MINUTES.map(m=><option key={m} value={m}>{m} minutes</option>)}</select></div></div></details>
       <p className="aurora-privacy">Original speech streams as it is recognised; translation follows confirmed segments. Take turns when possible: overlapping voices and speaker identification are not supported. Last {NINJA_HISTORY_LIMIT} captions remain on this page only. Keep the page open.</p>
     </div>
