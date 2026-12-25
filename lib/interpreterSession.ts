@@ -28,23 +28,24 @@ function remaining(metric: Metric): number | null {
   return totals === null ? key : key === null ? totals : Math.min(totals, key);
 }
 
-export function sessionBudget(usage: Usage | null, mode: "auto" | "direct", minutes: SessionMinutes) {
+export function sessionBudget(usage: Usage | null, mode: "auto" | "direct", minutes: SessionMinutes, requireTextTranslation = true) {
   if (!usage) {
     return minutes === 15
-      ? { allowed: true, maxSeconds: 900, remainingMinutes: null, warning: "Usage check unavailable. Limited to a 15-minute session; your DeepL account controls still apply." }
-      : { allowed: false, maxSeconds: 0, remainingMinutes: null, warning: "Usage check unavailable. Retry, or choose 15 minutes." };
+      ? { allowed: true, maxSeconds: 900, remainingMinutes: null, translationAvailable: true, warning: "Usage check unavailable. Limited to a 15-minute session; your DeepL account controls still apply." }
+      : { allowed: false, maxSeconds: 0, remainingMinutes: null, translationAvailable: false, warning: "Usage check unavailable. Retry, or choose 15 minutes." };
   }
   const available = remaining(mode === "auto" ? usage.speechToText : usage.speechToSpeech);
-  if (mode === "auto" && remaining(usage.characters) === 0) {
-    return { allowed: false, maxSeconds: 0, remainingMinutes: available, warning: "DeepL text translation limit reached; automatic interpreting is unavailable." };
+  const translationAvailable = remaining(usage.characters) !== 0;
+  if (mode === "auto" && requireTextTranslation && !translationAvailable) {
+    return { allowed: false, maxSeconds: 0, remainingMinutes: available, translationAvailable, warning: "DeepL text translation limit reached; automatic interpreting is unavailable." };
   }
   if (available !== null && available < 1) {
-    return { allowed: false, maxSeconds: 0, remainingMinutes: available, warning: "DeepL speech usage limit reached. Check Usage and your DeepL account." };
+    return { allowed: false, maxSeconds: 0, remainingMinutes: available, translationAvailable, warning: "DeepL speech usage limit reached. Check Usage and your DeepL account." };
   }
   const maxSeconds = available === null ? minutes * 60 : Math.min(minutes * 60, Math.floor(available * 60));
   return {
-    allowed: maxSeconds > 0, maxSeconds, remainingMinutes: available,
-    warning: available === null ? "DeepL did not report a finite speech limit. Your selected session timer still applies." :
+    allowed: maxSeconds > 0, maxSeconds, remainingMinutes: available, translationAvailable,
+    warning: !requireTextTranslation && !translationAvailable ? "Text translation limit reached. Original speech captions remain available." : available === null ? "DeepL did not report a finite speech limit. Your selected session timer still applies." :
       maxSeconds < minutes * 60 ? "Session shortened to the remaining reported speech allowance." : "",
   };
 }

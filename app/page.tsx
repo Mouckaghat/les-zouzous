@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import CommunicatorLiveListening from "../components/CommunicatorLiveListening";
+import CommunicatorNinja from "../components/CommunicatorNinja";
 import CommunicatorAutoInterpreter from "../components/CommunicatorAutoInterpreter";
 import { AuroraHeading, AuroraPair, AuroraOrb, AuroraCaption, AuroraFoot, auroraFlags } from "../components/Aurora";
 import { AuroraBrand, AuroraNavigation, AuroraFooter, requestedProduct } from "../components/AuroraShell";
@@ -509,7 +510,7 @@ export default function Page() {
   const [mode, setMode] = useState<Mode>("translator");
   // Private access code exists only in page memory, never preferences or local storage.
   const [voiceCode,setVoiceCode] = useState("");
-  const [communicatorView, setCommunicatorView] = useState<"conversation" | "live" | "auto">("conversation");
+  const [communicatorView, setCommunicatorView] = useState<"conversation" | "live" | "auto" | "ninja">("conversation");
   const [warning, setWarning] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -1155,10 +1156,12 @@ export default function Page() {
                 <button aria-pressed={communicatorView === "conversation"} className={communicatorView === "conversation" ? "active" : ""} onClick={() => { if (communicatorView !== "conversation") { stopAllVoiceInput(); setCommunicatorView("conversation"); } }}>{uiLang === "de" ? "Gespräch" : "Conversation"}</button>
                 <button aria-pressed={communicatorView === "live"} className={communicatorView === "live" ? "active" : ""} onClick={() => { if (communicatorView !== "live") { stopAllVoiceInput(); setCommunicatorView("live"); } }}>{uiLang === "fr" ? "Écoute en direct" : uiLang === "de" ? "Live-Zuhören" : "Live listening"}</button>
                 <button aria-pressed={communicatorView === "auto"} className={communicatorView === "auto" ? "active" : ""} onClick={() => { if (communicatorView !== "auto") { stopAllVoiceInput(); setCommunicatorView("auto"); } }}>{uiLang === "fr" ? "Interprète" : uiLang === "de" ? "Dolmetscher" : "Interpreter"}</button>
+                <button aria-pressed={communicatorView === "ninja"} className={communicatorView === "ninja" ? "active" : ""} onClick={() => { if (communicatorView !== "ninja") { stopAllVoiceInput(); setCommunicatorView("ninja"); } }}>Ninja</button>
                 <a className="room-nav-link" href="/rooms" onClick={stopAllVoiceInput}>{uiLang === "fr" ? "Salons" : uiLang === "de" ? "Räume" : "Shared rooms"}</a>
               </nav>
               {communicatorView === "live" && <CommunicatorLiveListening />}
               {communicatorView === "auto" && <CommunicatorAutoInterpreter code={voiceCode} setCode={setVoiceCode} />}
+              {communicatorView === "ninja" && <CommunicatorNinja code={voiceCode} setCode={setVoiceCode} />}
               {communicatorView === "conversation" && <>
               <section className="aurora-panel aurora-conversation" aria-label="Conversation">
                 <AuroraHeading title={uiLang === "de" ? "Gespräch" : "Conversation"} subtitle={t.communicatorNote} status={isListeningA || isListeningB ? t.listening : busy ? t.routing : uiLang === "fr" ? "Microphone désactivé" : uiLang === "de" ? "Mikrofon ist aus" : "Microphone is off"} active={isListeningA || isListeningB || busy} />
